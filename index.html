@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>동물병원 문진 AI 시안</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root { --bg:#FAFAFA; --card:#ECECEE; --ink:#111113; --sub:#55555A; --mut:#8A8A8F; --dash:#B4B4B9; --sky1:#B5DEFA; --sky2:#4FA9E8; --send:#D6ECFC;
+    --spring: cubic-bezier(.3,1.5,.5,1); --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --drawer: 304px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 400 18px/1.55 "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; word-break: keep-all; overflow-wrap: break-word; -webkit-font-smoothing: antialiased; overflow: hidden; }
+  button, input { font: inherit; color: inherit; }
+  button { border: 0; background: none; padding: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .press { transition: transform .22s var(--spring); }
+  .press:active { transform: scale(.94); }
+
+  .app { display: flex; height: 100vh; height: 100dvh; }
+  /* 서랍: 읽기 쉽게 불투명한 흰색 */
+  .drawer { width: var(--drawer); flex: none; background: #fff; border-right: 1px solid #E3E3E6; padding: calc(var(--sat) + 22px) 14px calc(var(--sab) + 18px); overflow-y: auto; z-index: 30; }
+  .drawer h2 { font-size: 15px; font-weight: 700; color: var(--mut); margin: 18px 12px 6px; }
+  .drawer h2:first-child { margin-top: 0; }
+  .drawer button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px; padding: 8px 12px; border-radius: 14px; font-size: 18px; text-align: left; }
+  .drawer button:hover { background: #F4F4F6; }
+  .drawer button[aria-current="true"] { background: var(--card); font-weight: 700; }
+  .drawer button span { font-size: 15px; color: var(--mut); font-weight: 400; }
+  .shade { position: fixed; inset: 0; background: rgba(17,17,19,.28); z-index: 25; opacity: 0; pointer-events: none; transition: opacity .25s; }
+
+  .main { position: relative; flex: 1; min-width: 0; }
+  .scroll { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(var(--sat) + 112px) 18px calc(var(--sab) + 190px); }
+  .inner { max-width: 760px; margin: 0 auto; }
+
+  /* 유리: 위쪽 단추 둘, 입력 줄, 탭 줄에만 */
+  .glass { background: rgba(255,255,255,.2); -webkit-backdrop-filter: blur(6px) saturate(190%); backdrop-filter: blur(6px) saturate(190%); border: 1px solid rgba(255,255,255,.75); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(255,255,255,.35), 0 6px 20px -8px rgba(17,17,19,.22), 0 1px 2px rgba(17,17,19,.06); }
+  /* 가림막: 불투명하게 덮지 않고 옅은 흐림이 서서히 사라짐 */
+  .veil { position: absolute; left: 0; right: 0; height: 104px; pointer-events: none; z-index: 5; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+  .veil.t { top: 0; background: linear-gradient(rgba(250,250,250,.7), rgba(250,250,250,0)); -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent); }
+  .veil.b { bottom: 0; height: 168px; background: linear-gradient(rgba(250,250,250,0), rgba(250,250,250,.75)); -webkit-mask-image: linear-gradient(transparent, #000 65%); mask-image: linear-gradient(transparent, #000 65%); }
+
+  .top { position: absolute; top: 0; left: 0; right: 0; z-index: 10; display: flex; align-items: flex-start; justify-content: space-between; padding: calc(var(--sat) + 12px) 14px 0; pointer-events: none; }
+  .top > * { pointer-events: auto; }
+  .round { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 19px; font-weight: 700; }
+  .brand { display: flex; flex-direction: column; align-items: center; gap: 1px; padding-top: 2px; }
+  .brand b { font-size: 15px; font-weight: 800; letter-spacing: .04em; }
+  .menu { position: absolute; right: 14px; top: calc(var(--sat) + 72px); width: 232px; background: #fff; border: 1px solid #E3E3E6; border-radius: 18px; padding: 8px; box-shadow: 0 18px 40px -16px rgba(17,17,19,.3); z-index: 20; transform-origin: 100% 0; animation: pop .22s var(--spring); }
+  .menu p { margin: 6px 12px 8px; font-size: 15px; color: var(--mut); }
+  .menu button { display: block; width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 12px; text-align: left; font-size: 18px; }
+  .menu button:hover { background: #F4F4F6; }
+  @keyframes pop { from { opacity: 0; transform: scale(.92); } }
+
+  .dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; padding: 0 14px calc(var(--sab) + 12px); pointer-events: none; }
+  .dock > * { pointer-events: auto; max-width: 760px; margin-left: auto; margin-right: auto; }
+  .bar { display: flex; align-items: center; gap: 6px; height: 64px; padding: 0 8px 0 8px; border-radius: 999px; }
+  .bar input { flex: 1; min-width: 0; height: 48px; border: 0; background: transparent; font-size: 19.5px; outline: 0; }
+  .bar input::placeholder { color: var(--mut); }
+  .ic { width: 48px; height: 48px; flex: none; border-radius: 50%; display: grid; place-items: center; }
+  .send { background: var(--send); }
+  .tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 280px; height: 56px; margin-top: 10px; padding: 4px; border-radius: 999px; transition: height .25s, margin .25s, opacity .2s; }
+  .tabs i { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px; background: rgba(255,255,255,.85); box-shadow: 0 2px 8px -2px rgba(17,17,19,.2), inset 0 1px 0 #fff; transition: transform .38s var(--spring); }
+  .tabs[data-tab="explore"] i { transform: translateX(100%); }
+  .tabs button { position: relative; z-index: 1; min-height: 48px; font-size: 17px; font-weight: 600; color: var(--sub); border-radius: 999px; }
+  .tabs button[aria-selected="true"] { color: var(--ink); font-weight: 700; }
+  body.kb .tabs { height: 0; margin-top: 0; padding: 0; opacity: 0; overflow: hidden; border-width: 0; }
+
+  /* 채팅 */
+  .hello { margin: 18px 4px 22px; font-size: 34px; font-weight: 800; line-height: 1.28; letter-spacing: -.02em; }
+  .hello span { display: block; background: linear-gradient(100deg, var(--sky1), var(--sky2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .card { background: var(--card); border-radius: 24px; padding: 20px; animation: up .45s cubic-bezier(.2,.8,.3,1) backwards; }
+  @keyframes up { from { opacity: 0; transform: translateY(14px); } }
+  .card h3 { margin: 0 0 12px; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+  .sheet { background: #fff; border-radius: 16px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 19.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 12px 14px; border-bottom: 1px solid #EFEFF1; font-weight: 400; }
+  tr:last-child th, tr:last-child td { border-bottom: 0; }
+  th { width: 34%; color: var(--sub); font-weight: 600; }
+  td b { font-weight: 700; }
+  .sug { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .sug button { background: var(--card); border-radius: 20px; padding: 16px 18px; min-height: 92px; text-align: left; font-size: 18px; font-weight: 600; line-height: 1.45; animation: up .45s cubic-bezier(.2,.8,.3,1) backwards; }
+  .sug button:nth-child(1) { animation-delay: .05s; } .sug button:nth-child(2) { animation-delay: .1s; } .sug button:nth-child(3) { animation-delay: .15s; } .sug button:nth-child(4) { animation-delay: .2s; }
+  .me { margin: 22px 0 12px auto; width: fit-content; max-width: 86%; background: var(--ink); color: #fff; border-radius: 22px 22px 6px 22px; padding: 12px 18px; font-size: 19.5px; animation: up .3s cubic-bezier(.2,.8,.3,1) backwards; }
+  .wait { margin: 6px 4px; font-size: 18px; color: var(--sub); }
+  .ans p { margin: 0 0 12px; font-size: 19.5px; }
+  .ans .src { margin: 12px 2px 0; font-size: 15px; color: var(--mut); }
+  .pick { display: grid; gap: 8px; margin-top: 14px; }
+  .pick button { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 54px; padding: 10px 14px 10px 18px; border: 1.5px dashed var(--dash); border-radius: 16px; font-size: 18px; font-weight: 600; text-align: left; background: rgba(255,255,255,.5); }
+
+  /* 탐색하기 */
+  .search { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 18px; background: var(--card); border-radius: 999px; }
+  .search input { flex: 1; min-width: 0; height: 48px; border: 0; background: transparent; font-size: 19.5px; outline: 0; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 14px 2px 16px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips button { flex: none; min-height: 48px; padding: 0 18px; border-radius: 999px; background: var(--card); font-size: 17px; font-weight: 600; color: var(--sub); }
+  .chips button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .group { margin-bottom: 14px; content-visibility: auto; contain-intrinsic-size: auto 300px; }
+  .ghead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .ghead h3 { margin: 0; }
+  .more { min-width: 64px; min-height: 48px; padding: 0 14px; border-radius: 999px; background: #fff; font-size: 16px; font-weight: 700; }
+  .q { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 60px; padding: 10px 4px; border-top: 1px solid #DCDCE0; font-size: 20.5px; text-align: left; }
+  .none { padding: 30px 4px; color: var(--sub); }
+
+  /* 음성 모드 */
+  .voice { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; align-items: center; padding: calc(var(--sat) + 22px) 20px calc(var(--sab) + 22px); animation: fade .25s; }
+  @keyframes fade { from { opacity: 0; } }
+  .state { min-height: 48px; padding: 0 22px; border-radius: 999px; background: var(--card); display: grid; place-items: center; font-size: 17px; font-weight: 700; }
+  .rings { position: relative; width: 240px; height: 240px; margin: 5vh 0 3vh; display: grid; place-items: center; flex: none; }
+  .rings i { position: absolute; border-radius: 50%; border: 2px solid #D9D9DD; inset: 0; transition: transform .6s var(--spring); }
+  .rings i:nth-child(2) { inset: 28px; border-color: #C9C9CE; } .rings i:nth-child(3) { inset: 56px; border-color: #B9B9BF; }
+  .voice.live .rings i:nth-child(1) { transform: scale(1.06); } .voice.live .rings i:nth-child(2) { transform: scale(1.04); }
+  .heard { flex: 1; width: 100%; max-width: 640px; overflow-y: auto; text-align: center; }
+  .heard p { margin: 0 0 12px; font-size: 22px; font-weight: 600; line-height: 1.5; }
+  .heard p.a { font-weight: 400; font-size: 19.5px; color: var(--sub); }
+  .vbtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; max-width: 520px; }
+  .vbtns button { min-height: 60px; border-radius: 20px; background: var(--card); font-size: 17px; font-weight: 700; }
+  .vbtns button.end { background: var(--ink); color: #fff; }
+  .ask { position: fixed; inset: 0; z-index: 60; background: rgba(17,17,19,.32); display: grid; place-items: end center; padding: 16px 16px calc(var(--sab) + 16px); }
+  .ask div { width: 100%; max-width: 480px; background: #fff; border-radius: 26px; padding: 24px 22px 18px; animation: up .3s cubic-bezier(.2,.8,.3,1); }
+  .ask h3 { margin: 0 0 8px; font-size: 22px; } .ask p { margin: 0 0 16px; color: var(--sub); }
+  .ask button { width: 100%; min-height: 54px; border-radius: 16px; font-size: 18px; font-weight: 700; background: var(--card); margin-top: 8px; }
+  .ask button.yes { background: var(--ink); color: #fff; }
+
+  /* 첨부 */
+  .tray { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .tray .f { display: flex; align-items: center; gap: 4px; max-width: 100%; height: 56px; padding-left: 16px; background: #fff; border: 1px solid #E3E3E6; border-radius: 18px; font-size: 16px; font-weight: 600; box-shadow: 0 6px 18px -10px rgba(17,17,19,.25); }
+  .tray .f span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw; }
+  .tray .f small { font-size: 15px; font-weight: 400; color: var(--mut); flex: none; }
+  .tray .f button { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: 50%; }
+  .me .att { display: grid; gap: 8px; margin-bottom: 8px; }
+  .me .att img, .me .att video { max-width: min(240px, 100%); max-height: 240px; border-radius: 14px; display: block; }
+  .me .att audio { width: 250px; max-width: 100%; display: block; }
+  .me .att small { font-size: 15px; opacity: .8; }
+  details.tr { margin-top: 12px; background: #fff; border-radius: 16px; }
+  details.tr summary { min-height: 52px; padding: 12px 16px; font-size: 18px; font-weight: 700; cursor: pointer; }
+  details.tr p { margin: 0; padding: 0 16px 14px; font-size: 18px; white-space: pre-wrap; }
+  .main.drag::after { content: '여기에 놓으면 첨부됩니다'; position: absolute; inset: 12px; z-index: 40; display: grid; place-items: center; border: 2px dashed var(--dash); border-radius: 28px; background: rgba(250,250,250,.9); font-size: 22px; font-weight: 700; pointer-events: none; }
+
+  /* 설정: 읽기 쉽게 불투명한 흰색 */
+  .set { position: fixed; inset: 0; z-index: 55; background: #fff; overflow-y: auto; animation: fade .2s; }
+  .set .wrap { max-width: 760px; margin: 0 auto; padding: 0 18px calc(var(--sab) + 40px); }
+  .set header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: calc(var(--sat) + 12px) 0 12px; background: #fff; }
+  .set header h2 { margin: 0; font-size: 26px; font-weight: 800; }
+  .set header button { width: 52px; height: 52px; border-radius: 50%; background: var(--card); display: grid; place-items: center; }
+  .set h3 { margin: 26px 2px 10px; font-size: 22px; font-weight: 700; }
+  .set p { margin: 0 2px 12px; color: var(--sub); }
+  .set label { display: block; margin: 14px 2px 6px; font-size: 17px; font-weight: 700; }
+  .set input, .set select { width: 100%; height: 56px; padding: 0 16px; border: 1.5px solid var(--dash); border-radius: 16px; background: #fff; font-size: 18px; }
+  .set .rowb { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .btn { min-height: 54px; padding: 0 18px; border-radius: 16px; background: var(--card); font-size: 17px; font-weight: 700; }
+  .btn.dark { background: var(--ink); color: #fff; }
+  .set .stat { margin: 12px 2px 0; padding: 12px 16px; border-radius: 14px; background: var(--card); color: var(--ink); font-size: 17px; }
+  .mrow { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 14px 16px; background: var(--card); border-radius: 18px; margin-bottom: 8px; }
+  .mrow b { font-size: 18px; } .mrow span { grid-column: 1; font-size: 16px; color: var(--sub); }
+  .mrow em { grid-row: 1 / span 2; grid-column: 2; font-style: normal; font-size: 15px; font-weight: 700; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+  .mrow em.on { background: var(--ink); color: #fff; } .mrow em.dev { border: 1.5px dashed var(--dash); color: var(--sub); } .mrow em.demo { background: #fff; color: var(--sub); }
+  .mrow em.off { background: #fff; color: var(--mut); }
+
+  @media (min-width: 900px) { .top .round.burger { visibility: hidden; } .shade { display: none; } .scroll { padding-left: 32px; padding-right: 32px; } }
+  @media (max-width: 899px) {
+    .drawer { position: fixed; top: 0; bottom: 0; left: 0; width: min(86vw, var(--drawer)); transform: translateX(-102%); transition: transform .36s cubic-bezier(.2,.9,.3,1); box-shadow: 0 0 40px rgba(17,17,19,.2); }
+    body.open .drawer { transform: none; } body.open .shade { opacity: 1; pointer-events: auto; }
+    .hello { font-size: 30px; }
+  }
+  @media (max-width: 420px) { .sug { grid-template-columns: 1fr; } .sug button { min-height: 64px; } th { width: 38%; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="cross" viewBox="0 0 40 40"><path d="M15 4h10a2 2 0 0 1 2 2v7h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7v7a2 2 0 0 1-2 2H15a2 2 0 0 1-2-2v-7H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2h7V6a2 2 0 0 1 2-2z" fill="currentColor"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+<div class="app">
+  <aside class="drawer" id="drawer" aria-label="채널과 분야">
+    <h2>채널</h2>
+    <button type="button" aria-current="true">오늘 문진<span>6건</span></button>
+    <button type="button">차트 초안<span>확인 대기 4</span></button>
+    <button type="button">진료과 분류<span>미정 1</span></button>
+    <button type="button">지난 기록</button>
+    <h2>분야</h2>
+    <button type="button">내과</button><button type="button">외과</button><button type="button">피부과</button><button type="button">안과</button><button type="button">치과</button><button type="button">응급</button>
+  </aside>
+  <div class="shade" id="shade"></div>
+
+  <div class="main">
+    <div class="scroll" id="scroll">
+      <div class="inner" id="pane-chat">
+        <div id="home">
+          <h1 class="hello">정호준 수의사님,<span>무엇을 도와드릴까요?</span></h1>
+          <section class="card">
+            <h3>오늘 문진</h3>
+            <div class="sheet"><table>
+              <tr><th>녹음</th><td><b>6건</b></td></tr>
+              <tr><th>차트 초안</th><td>확인 대기 <b>4건</b></td></tr>
+              <tr><th>진료과</th><td>내과 3, 외과 1, 피부과 1, 미정 1</td></tr>
+            </table></div>
+          </section>
+          <div class="sug" id="sug"></div>
+        </div>
+        <div id="thread"></div>
+      </div>
+      <div class="inner" id="pane-explore" hidden>
+        <label class="search"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="#55555A" stroke-width="2.2"/><path d="M16.5 16.5L21 21" stroke="#55555A" stroke-width="2.2" stroke-linecap="round"/></svg><input id="find" type="search" placeholder="할 수 있는 일 찾기" aria-label="할 수 있는 일 찾기"></label>
+        <div class="chips" id="chips"></div>
+        <div id="groups"></div>
+      </div>
+    </div>
+
+    <div class="veil t"></div><div class="veil b"></div>
+    <header class="top">
+      <button class="round glass press burger" id="burger" type="button" aria-label="채널과 분야 열기"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="#111113" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      <div class="brand"><svg width="40" height="40" aria-label="로고"><use href="#cross"/></svg><b>AI</b></div>
+      <button class="round glass press" id="me" type="button" aria-label="프로필 메뉴" aria-expanded="false">정</button>
+    </header>
+    <div class="menu" id="menu" hidden><p>정호준 수의사</p><button type="button" id="openset">설정</button><button type="button" id="openmodels">탑재 모델</button><button type="button" id="newchat">새 대화</button><button type="button">로그아웃</button></div>
+
+    <div class="dock">
+      <div class="tray" id="tray" hidden></div>
+      <form class="bar glass" id="form">
+        <button class="ic press" id="attach" type="button" aria-label="사진, 영상, 음성 파일 넣기"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="#111113" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+        <input id="file" type="file" accept="image/*,video/*,audio/*" multiple hidden>
+        <input id="text" type="text" placeholder="기억나는 대로 물어보세요" aria-label="질문 입력" autocomplete="off">
+        <button class="ic press" id="mic" type="button" aria-label="음성으로 말하기"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="#111113"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="#111113" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+        <button class="ic send press" type="submit" aria-label="보내기"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="#111113" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </form>
+      <nav class="tabs glass" id="tabs" data-tab="chat" role="tablist"><i></i>
+        <button type="button" role="tab" data-tab="chat" aria-selected="true">채팅</button>
+        <button type="button" role="tab" data-tab="explore" aria-selected="false">탐색하기</button>
+      </nav>
+    </div>
+  </div>
+</div>
+
+<div class="voice" id="voice" hidden>
+  <div class="state" id="vstate" role="status">듣는 중</div>
+  <div class="rings" aria-hidden="true"><i></i><i></i><i></i><svg width="64" height="64"><use href="#cross"/></svg></div>
+  <div class="heard" id="heard"></div>
+  <div class="vbtns"><button class="press" type="button" id="vmute" aria-pressed="false">마이크 끄기</button><button class="press end" type="button" id="vend">끝내기</button><button class="press" type="button" id="vtext">글로 바꾸기</button></div>
+</div>
+<div class="set" id="set" hidden><div class="wrap" role="dialog" aria-labelledby="sett">
+  <header><h2 id="sett">설정</h2><button class="press" type="button" id="setclose" aria-label="설정 닫기"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#111113" stroke-width="2.4" stroke-linecap="round"/></svg></button></header>
+  <h3>범용 모델 연결(Gemini)</h3>
+  <p>키를 넣으면 채팅에 쓴 글과 넣은 사진, 영상, 음성 파일이 Google 서버로 전송되어 답이 만들어집니다. 시험 단계이므로 실제 보호자와 환자의 정보는 넣지 마십시오. 키는 이 브라우저에만 저장됩니다.</p>
+  <label for="key">Gemini API 키</label>
+  <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="키를 붙여 넣으세요">
+  <div class="rowb"><button class="btn dark press" type="button" id="keysave">저장하고 연결 확인</button><button class="btn press" type="button" id="keydel">키 지우기</button></div>
+  <label for="model">쓸 모델</label>
+  <select id="model" disabled><option value="">연결 확인 뒤 고를 수 있습니다</option></select>
+  <p class="stat" id="keystat" role="status">키가 없습니다. 지금은 예시 자료로만 답합니다.</p>
+  <h3 id="models-h">탑재 모델</h3>
+  <p>지금 이 화면에서 실제로 돌아가는 것과 개발 중인 것입니다.</p>
+  <div id="mlist"></div>
+</div></div>
+<div class="ask" id="ask" hidden><div role="dialog" aria-labelledby="askt">
+  <h3 id="askt">음성 인식을 사용할까요?</h3>
+  <p>브라우저 음성 인식을 쓰면 말소리가 브라우저 회사 서버를 거쳐 글로 바뀝니다. 한 번만 묻습니다.</p>
+  <button class="yes press" type="button" id="askyes">사용합니다</button><button class="press" type="button" id="askno">사용하지 않습니다</button>
+</div></div>
+
+<script>
+// 시안용 예시 자료. 실제 연결 전이라 모든 수치와 문장은 가상이다.
+const STAMP = '2026. 12. 15. 09:40 기준';
+// k: 이 낱말이 2개 이상 들어 있으면 같은 질문으로 본다(시안용 흉내). 실제로는 모델이 뜻으로 찾는다.
+const ANSWERS = {
+  '저번달이었나 다리 다쳐 온 보더콜리 차트 좀': { k: ['보더콜리', '다리', '차트', '저번달', '지난달'],
+    say: '지난달(11월) 다리 문제로 온 보더콜리는 1건입니다. 이 차트가 맞는지 확인해 주세요.', title: '레오(보더콜리, 4세, 수컷)',
+    rows: [['내원일', '2026. 11. 18.(수)'], ['주 호소', '원반 놀이 뒤 왼쪽 뒷다리를 딛지 않음'], ['문진 요약', '이틀째 절뚝임, 만지면 싫어함, 식욕은 평소대로'], ['진료과', '<b>외과</b>'], ['담당', '정호준 수의사'], ['다음 예약', '2026. 12. 2. 재진(다녀감)']],
+    src: '차트 1건, 문진 녹음 1건', pick: ['레오 12월 2일 재진 차트 보기', '레오 보호자 문진 다시 듣기', '찾는 차트가 아닙니다'] },
+  '레오 12월 2일 재진 차트 보기': { k: ['레오', '재진'],
+    say: '레오의 12월 2일 재진 기록입니다.', title: '레오 재진(2026. 12. 2.)',
+    rows: [['보호자 말', '이제 딛고 걷지만 뛰고 나면 다시 절뚝임'], ['문진 요약', '산책 20분 이내로 줄임, 계단은 안고 다님'], ['진료과', '<b>외과</b>'], ['다음 예약', '2026. 12. 30.']],
+    src: '차트 1건, 문진 녹음 1건', pick: ['레오 첫 내원 차트와 나란히 보기'] },
+  '찾는 차트가 아닙니다': { k: [],
+    say: '조건을 넓혀 다시 찾았습니다. 10월부터 지금까지 다리 문제로 온 보더콜리와 비슷한 견종입니다.', title: '후보 3건',
+    rows: [['레오(보더콜리)', '11. 18. 왼쪽 뒷다리 절뚝임'], ['하늘(보더콜리)', '10. 27. 오른쪽 앞발 발톱 부러짐'], ['모카(셔틀랜드 쉽독)', '11. 5. 뒷다리 절뚝임']],
+    src: '차트 3건', pick: ['하늘 차트 보기', '모카 차트 보기'] },
+  '어제 토한다고 온 말티즈 뭐였지': { k: ['어제', '토', '구토', '말티즈'],
+    say: '어제(12월 14일) 구토로 온 말티즈는 1건입니다.', title: '초코(말티즈, 7세, 암컷)',
+    rows: [['주 호소', '이틀 전부터 구토, 어제부터 밥을 남김'], ['경과', '구토 하루 2~3회, 노란 액체'], ['먹은 것', '사흘 전 간식 교체'], ['기존 병력', '없다고 말함'], ['진료과', '<b>내과</b>']],
+    src: '차트 초안 1건, 문진 녹음 1건(4분 12초)', pick: ['초코 문진 받아쓴 글 보기', '초코 차트 초안 확정하기'] },
+  '방금 문진한 애 차트로 정리해 줘': { k: ['방금', '문진', '정리', '차트로'],
+    say: '09:31에 끝난 문진을 차트 초안으로 정리했습니다. 보호자가 말한 내용만 옮겼고, 확정 전입니다.', title: '두부(비숑, 9세, 수컷) 차트 초안',
+    rows: [['주 호소', '눈을 자주 비비고 얼굴 주변을 긁음'], ['경과', '일주일 전 시작, 최근 사흘 심해짐'], ['환경 변화', '2주 전 사료 교체'], ['복용 중인 약', '없다고 말함'], ['진료과', '<b>미정</b>(안과, 피부과 후보)']],
+    src: '문진 녹음 1건(3분 48초)', pick: ['안과로 분류', '피부과로 분류', '받아쓴 글에서 빠진 곳 확인'] },
+  '김영수 보호자네 강아지 지난번에 왜 왔었지': { k: ['김영수', '보호자', '지난번', '왜'],
+    say: '김영수 보호자의 반려동물은 2마리입니다. 어느 쪽인지 골라 주세요.', title: '김영수 보호자',
+    rows: [['콩이(푸들, 5세)', '11. 24. 귀 긁음, 냄새. 피부과'], ['밤이(코리안 숏헤어, 2세)', '10. 9. 밥을 안 먹음. 내과']],
+    src: '차트 2건', pick: ['콩이 차트 보기', '밤이 차트 보기'] },
+  '오늘 오후에 오는 애들 중에 재진 누구야': { k: ['오늘', '오후', '재진', '예약'],
+    say: '오늘 오후 예약 5건 가운데 재진은 2건입니다.', title: '오늘 오후 재진',
+    rows: [['14:00 루비(시츄, 11세)', '기침, 숨참. 지난 내원 12. 1. 내과'], ['16:30 보리(코리안 숏헤어, 3세)', '오른쪽 뒷다리 절뚝임. 지난 내원 12. 8. 외과']],
+    src: '예약 5건, 차트 2건', pick: ['루비 지난 차트 보기', '보리 지난 차트 보기'] },
+  '이번 주 외과로 넘어간 거 몇 건이야': { k: ['이번', '외과', '몇'],
+    say: '이번 주 월요일부터 지금까지 외과로 분류된 문진은 4건입니다.', title: '이번 주 진료과별 문진',
+    rows: [['내과', '9건'], ['외과', '<b>4건</b>'], ['피부과', '3건'], ['안과', '1건'], ['미정', '1건']],
+    src: '문진 기록 18건', pick: ['외과 4건 목록 보기', '미정 1건 보기'] },
+  '기침으로 세 번 넘게 온 노령견 있나': { k: ['기침', '노령견', '노령', '세 번'],
+    say: '최근 6개월 동안 기침으로 3회 이상 온 10세 이상 강아지는 2마리입니다.', title: '기침 반복 내원',
+    rows: [['루비(시츄, 11세)', '4회. 최근 12. 1.'], ['단비(포메라니안, 13세)', '3회. 최근 11. 20.']],
+    src: '차트 7건', pick: ['루비 내원 기록 나란히 보기', '단비 내원 기록 나란히 보기'] },
+  '작년에 온 앵무새 차트 있어?': { k: ['앵무새', '작년'],
+    say: '앵무새 차트는 찾지 못했습니다. 이 화면에서 볼 수 있는 기록은 2026년 3월 이후의 개와 고양이 차트입니다. 그 전 기록은 기존 차트 프로그램에서 확인해 주세요.', pick: ['탐색하기 열기'] },
+  // 탐색하기와 선택 단추의 나머지 답
+  '오늘 문진 중에 차트 확정 안 한 거 보여 줘': { k: ['확정', '안 한', '오늘 문진'], say: '오늘 문진 6건 가운데 차트를 확정하지 않은 것은 4건입니다.', title: '확인 대기 4건',
+    rows: [['초코(말티즈)', '초안 완성. 내과'], ['보리(코리안 숏헤어)', '초안 완성. 외과'], ['콩이(푸들)', '초안 완성. 피부과'], ['두부(비숑)', '초안 완성. 진료과 미정']], src: '차트 초안 4건', pick: ['초코 차트 초안 확정하기', '두부는 왜 미정이야'] },
+  '초코 문진 받아쓴 글 보기': { k: ['초코', '받아쓴'], say: '초코 문진을 받아쓴 글의 앞부분입니다. 전체는 4분 12초입니다.', title: '초코 문진(12. 14. 10:12)',
+    rows: [['00:04 수의사', '어디가 불편해서 오셨어요?'], ['00:09 보호자', '그저께부터 계속 토해요. 어제부터는 밥도 남기고요.'], ['00:21 수의사', '하루에 몇 번 정도 토하나요?'], ['00:26 보호자', '두세 번이요. 노란 물 같은 거요.'], ['00:40 보호자', '사흘 전에 간식을 바꾸긴 했어요.']], src: '문진 녹음 1건(4분 12초)', pick: ['보호자가 말한 증상만 뽑아 줘', '초코 차트 초안 확정하기'] },
+  '보호자가 말한 증상만 뽑아 줘': { k: ['증상만', '뽑아'], say: '초코 문진에서 보호자가 말한 증상만 추렸습니다. 수의사의 말은 뺐습니다.', title: '보호자가 말한 증상',
+    rows: [['구토', '그저께부터, 하루 2~3회, 노란 액체'], ['식욕', '어제부터 밥을 남김'], ['활동', '평소보다 누워 있음'], ['배변', '말하지 않음']], src: '문진 녹음 1건', pick: ['문진에서 안 물어본 게 뭐였지'] },
+  '문진에서 안 물어본 게 뭐였지': { k: ['안 물어본', '빠진 질문'], say: '병원 문진 항목과 비교해 초코 문진에서 나오지 않은 항목입니다.', title: '나오지 않은 항목 3개',
+    rows: [['배변 상태', '질문과 답이 모두 없음'], ['예방접종 시기', '질문 없음'], ['물 마시는 양', '질문 없음']], src: '문진 녹음 1건, 문진 항목표', pick: ['다음 방문 전에 물어볼 거 정리해 줘'] },
+  '받아쓴 글에서 빠진 곳 확인': { k: [], say: '두부 문진에서 잘 들리지 않아 받아쓰지 못한 곳이 2군데 있습니다. 직접 들어 보시기를 권합니다.', title: '확인이 필요한 곳',
+    rows: [['01:12~01:18', '짖는 소리와 겹쳐 보호자 말이 들리지 않음'], ['02:40~02:44', '약 이름으로 들리는 낱말을 확정하지 못함']], src: '문진 녹음 1건(3분 48초)', pick: ['두부는 왜 미정이야'] },
+  '과 못 정한 문진 있어?': { k: ['못 정한', '미정', '과'], say: '진료과를 정하지 못한 문진이 1건 있습니다.', title: '미정 1건',
+    rows: [['환자', '두부(비숑, 9세, 수컷)'], ['보호자 말', '눈을 자주 비비고 얼굴 주변을 긁음'], ['후보', '안과, 피부과']], src: '문진 녹음 1건', pick: ['두부는 왜 미정이야', '안과로 분류', '피부과로 분류'] },
+  '미정 1건 보기': { k: [], say: '진료과를 정하지 못한 문진이 1건 있습니다.', title: '미정 1건',
+    rows: [['환자', '두부(비숑, 9세, 수컷)'], ['보호자 말', '눈을 자주 비비고 얼굴 주변을 긁음'], ['후보', '안과, 피부과']], src: '문진 녹음 1건', pick: ['두부는 왜 미정이야', '안과로 분류', '피부과로 분류'] },
+  '두부는 왜 미정이야': { k: ['두부', '왜'], say: '두부 문진에는 두 과에 걸친 말이 비슷한 비중으로 나와 하나로 정하지 않았습니다.', title: '분류 근거',
+    rows: [['안과 쪽 말', '"눈을 자꾸 비벼요", "눈곱이 늘었어요"'], ['피부과 쪽 말', '"얼굴 주변을 긁어요", "사료 바꾼 뒤부터"'], ['판단', '어느 쪽도 뚜렷하게 많지 않음']], src: '문진 녹음 1건', pick: ['안과로 분류', '피부과로 분류'] },
+  '안과로 분류': { k: [], say: '두부 문진을 안과로 분류했습니다. 직접 정하신 분류로 기록됩니다.', title: '두부(비숑, 9세)',
+    rows: [['진료과', '<b>안과</b>(수의사 지정)'], ['바꾼 사람', '정호준 수의사'], ['바꾼 시각', '2026. 12. 15. 09:41']], src: '분류 기록 1건', pick: ['분류 바뀐 문진 보여 줘'] },
+  '피부과로 분류': { k: [], say: '두부 문진을 피부과로 분류했습니다. 직접 정하신 분류로 기록됩니다.', title: '두부(비숑, 9세)',
+    rows: [['진료과', '<b>피부과</b>(수의사 지정)'], ['바꾼 사람', '정호준 수의사'], ['바꾼 시각', '2026. 12. 15. 09:41']], src: '분류 기록 1건', pick: ['분류 바뀐 문진 보여 줘'] },
+  '분류 바뀐 문진 보여 줘': { k: ['분류', '바뀐'], say: '이번 주에 처음 분류와 다르게 바뀐 문진은 2건입니다.', title: '분류 변경 2건',
+    rows: [['모카(셔틀랜드 쉽독)', '내과에서 외과로. 12. 14. 정호준 수의사'], ['밤이(코리안 숏헤어)', '피부과에서 내과로. 12. 11. 정호준 수의사']], src: '분류 기록 18건', pick: ['모카 차트 보기', '밤이 차트 보기'] },
+  '외과 4건 목록 보기': { k: [], say: '이번 주 외과로 분류된 문진 4건입니다.', title: '이번 주 외과',
+    rows: [['보리(코리안 숏헤어)', '12. 15. 오른쪽 뒷다리 절뚝임'], ['모카(셔틀랜드 쉽독)', '12. 14. 뒷다리 절뚝임'], ['하늘(보더콜리)', '12. 14. 발톱 부러짐'], ['탄이(진돗개)', '12. 13. 꼬리 상처']], src: '문진 기록 4건', pick: ['보리 지난 차트 보기', '하늘 차트 보기'] },
+  '다음 환자 지난 차트 요약해 줘': { k: ['다음 환자', '지난 차트', '요약'], say: '다음 예약은 10:00 루이(포메라니안)입니다. 지난 내원 기록 2건을 요약했습니다.', title: '루이(포메라니안, 6세, 수컷)',
+    rows: [['11. 3.', '뒷다리를 가끔 들고 걸음. 외과'], ['9. 15.', '첫 내원. 기본 검진'], ['오늘 예약 사유', '뒷다리 드는 일이 잦아짐(보호자 접수 메모)']], src: '차트 2건, 예약 1건', pick: ['오늘 오후에 오는 애들 중에 재진 누구야'] },
+  '오늘 첫 내원은 몇 건이야': { k: ['첫 내원', '초진'], say: '오늘 예약 11건 가운데 첫 내원은 3건입니다.', title: '오늘 첫 내원',
+    rows: [['11:00 구름(말티푸, 1세)', '접수 메모: 귀를 자주 긁음'], ['13:30 호두(코리안 숏헤어, 4세)', '접수 메모: 밥을 덜 먹음'], ['15:00 마루(시바, 2세)', '접수 메모 없음']], src: '예약 11건', pick: ['오늘 오후에 오는 애들 중에 재진 누구야'] },
+  '레오 보호자 문진 다시 듣기': { k: [], say: '레오의 11월 18일 문진을 받아쓴 글입니다. 녹음은 5분 2초입니다.', title: '레오 문진(11. 18. 15:20)',
+    rows: [['00:05 보호자', '원반 던지고 놀다가 갑자기 깽 하더니 뒷다리를 안 디뎌요.'], ['00:18 수의사', '어느 쪽 다리인가요?'], ['00:20 보호자', '왼쪽 뒷다리요. 만지면 싫어해요.'], ['00:41 보호자', '밥은 평소처럼 잘 먹어요.']], src: '문진 녹음 1건(5분 2초)', pick: ['레오 12월 2일 재진 차트 보기'] },
+  '레오 첫 내원 차트와 나란히 보기': { k: [], say: '레오의 두 번의 내원에서 보호자가 말한 내용을 나란히 놓았습니다.', title: '레오 11. 18.과 12. 2.',
+    rows: [['걸음', '딛지 않음 → 딛고 걷지만 뛰면 절뚝임'], ['만졌을 때', '싫어함 → 말하지 않음'], ['산책', '말하지 않음 → 20분 이내로 줄임'], ['식욕', '평소대로 → 평소대로']], src: '차트 2건', pick: ['레오 보호자한테 줄 안내문 써 줘'] },
+  '레오 보호자한테 줄 안내문 써 줘': { k: ['안내문', '보호자한테'], say: '차트에 적힌 내용만으로 안내문 초안을 썼습니다. 진료 판단과 처치 내용은 넣지 않았으니 직접 채워 주세요.', title: '안내문 초안',
+    rows: [['받는 분', '레오 보호자님'], ['다녀가신 날', '2026. 12. 2.'], ['말씀하신 내용', '딛고 걷지만 뛰고 나면 다시 절뚝임'], ['다음 예약', '2026. 12. 30.'], ['수의사 안내', '(직접 작성)']], src: '차트 1건', pick: ['다음 방문 전에 물어볼 거 정리해 줘'] },
+  '다음 방문 전에 물어볼 거 정리해 줘': { k: ['다음 방문', '물어볼'], say: '지난 문진에서 답이 없었던 항목을 다음 방문 때 물어볼 것으로 정리했습니다.', title: '다음 방문 때 물어볼 것',
+    rows: [['1', '뛰고 난 뒤 절뚝임이 얼마나 오래가는지'], ['2', '계단이나 소파를 오르내릴 때 모습'], ['3', '집 바닥이 미끄러운지']], src: '문진 녹음 2건, 문진 항목표', pick: ['레오 12월 2일 재진 차트 보기'] },
+  '녹음 동의 안 받은 문진 있어?': { k: ['동의', '녹음'], say: '오늘 문진 6건은 모두 녹음 동의가 기록되어 있습니다. 이번 주에는 동의 기록이 없는 문진이 1건 있습니다.', title: '동의 기록 없음 1건',
+    rows: [['환자', '탄이(진돗개, 8세)'], ['문진일', '2026. 12. 13.'], ['상태', '녹음과 받아쓴 글 열람이 잠겨 있음']], src: '동의 기록 18건', pick: ['탐색하기 열기'] },
+  '초코 차트 초안 확정하기': { k: [], say: '초코 차트 초안을 확정했습니다. 확정한 사람과 시각이 함께 기록됩니다.', title: '초코(말티즈, 7세)',
+    rows: [['상태', '<b>확정</b>'], ['확정한 사람', '정호준 수의사'], ['확정 시각', '2026. 12. 15. 09:41'], ['진료과', '내과']], src: '차트 1건', pick: ['오늘 문진 중에 차트 확정 안 한 거 보여 줘'] },
+  '하늘 차트 보기': { k: ['하늘'], say: '하늘의 가장 최근 차트입니다.', title: '하늘(보더콜리, 2세, 암컷)',
+    rows: [['내원일', '2026. 12. 14.'], ['주 호소', '오른쪽 앞발 발톱이 부러져 피가 남'], ['문진 요약', '산책 중 다침, 발을 핥음'], ['진료과', '<b>외과</b>'], ['지난 내원', '10. 27. 같은 발 발톱 부러짐']], src: '차트 2건', pick: ['외과 4건 목록 보기'] },
+  '모카 차트 보기': { k: ['모카'], say: '모카의 가장 최근 차트입니다.', title: '모카(셔틀랜드 쉽독, 6세, 수컷)',
+    rows: [['내원일', '2026. 12. 14.'], ['주 호소', '뒷다리 절뚝임이 다시 생김'], ['문진 요약', '아침에 일어날 때 심함, 산책은 함'], ['진료과', '<b>외과</b>(내과에서 변경)'], ['지난 내원', '11. 5. 뒷다리 절뚝임']], src: '차트 2건', pick: ['분류 바뀐 문진 보여 줘'] },
+  '콩이 차트 보기': { k: ['콩이'], say: '콩이의 가장 최근 차트입니다.', title: '콩이(푸들, 5세, 암컷)',
+    rows: [['내원일', '2026. 11. 24.'], ['주 호소', '귀를 긁고 냄새가 남'], ['문진 요약', '2주 전 시작, 머리를 자주 흔듦'], ['진료과', '<b>피부과</b>'], ['보호자', '김영수']], src: '차트 1건', pick: ['밤이 차트 보기'] },
+  '밤이 차트 보기': { k: ['밤이'], say: '밤이의 가장 최근 차트입니다.', title: '밤이(코리안 숏헤어, 2세, 수컷)',
+    rows: [['내원일', '2026. 10. 9.'], ['주 호소', '이틀째 밥을 안 먹음'], ['문진 요약', '이사 뒤부터 숨어 지냄, 물은 마심'], ['진료과', '<b>내과</b>(피부과에서 변경)'], ['보호자', '김영수']], src: '차트 1건', pick: ['콩이 차트 보기'] },
+  '루비 지난 차트 보기': { k: ['루비'], say: '루비의 지난 내원 차트입니다.', title: '루비(시츄, 11세, 암컷)',
+    rows: [['내원일', '2026. 12. 1.'], ['주 호소', '기침, 산책하면 숨이 참'], ['문진 요약', '밤에 기침이 잦음, 한 달 전보다 늘었다고 말함'], ['진료과', '<b>내과</b>'], ['기침으로 내원', '최근 6개월 4회']], src: '차트 4건', pick: ['루비 내원 기록 나란히 보기'] },
+  '보리 지난 차트 보기': { k: ['보리'], say: '보리의 지난 내원 차트입니다.', title: '보리(코리안 숏헤어, 3세, 수컷)',
+    rows: [['내원일', '2026. 12. 8.'], ['주 호소', '오른쪽 뒷다리 절뚝임'], ['문진 요약', '캣타워에서 뛰어내린 뒤부터, 높은 곳에 안 올라감'], ['진료과', '<b>외과</b>']], src: '차트 1건', pick: ['오늘 오후에 오는 애들 중에 재진 누구야'] },
+  '루비 내원 기록 나란히 보기': { k: [], say: '루비가 기침으로 온 4번의 문진에서 보호자가 말한 내용입니다.', title: '루비 기침 내원 4회',
+    rows: [['7. 22.', '가끔 켁켁거림'], ['9. 30.', '흥분하면 기침'], ['11. 4.', '밤에도 기침'], ['12. 1.', '밤에 잦고 산책하면 숨이 참']], src: '차트 4건', pick: ['루비 지난 차트 보기'] },
+  '단비 내원 기록 나란히 보기': { k: [], say: '단비가 기침으로 온 3번의 문진에서 보호자가 말한 내용입니다.', title: '단비 기침 내원 3회',
+    rows: [['8. 12.', '물 마신 뒤 기침'], ['10. 6.', '거위 소리 같은 기침'], ['11. 20.', '기침 횟수가 늘었다고 말함']], src: '차트 3건', pick: ['기침으로 세 번 넘게 온 노령견 있나'] },
+};
+const NONE = { say: '이 질문에 답할 자료를 찾지 못했습니다. 꾸며서 답하지 않겠습니다. 설정에서 Gemini 키를 넣으면 직접 쓴 질문과 넣은 파일에 답합니다. 예시는 탐색하기에서 고를 수 있습니다.', pick: ['설정 열기', '탐색하기 열기'] };
+const NEEDKEY = { say: '넣은 파일을 읽으려면 범용 모델 연결이 필요합니다. 설정에서 Gemini 키를 넣어 주세요.', pick: ['설정 열기'] };
+const norm = t => t.replace(/\s+/g, '');
+function findExample(q) {
+  if (ANSWERS[q]) return ANSWERS[q];
+  const n = norm(q); let best = null, top = 1;
+  for (const a of Object.values(ANSWERS)) if (a.k.length === 1 && n.includes(norm(a.k[0])) && n.includes('차트')) return a;
+  for (const a of Object.values(ANSWERS)) { const c = a.k.filter(w => n.includes(norm(w))).length; if (c > top) { top = c; best = a; } }
+  return best;
+}
+const SUGGEST = ['저번달이었나 다리 다쳐 온 보더콜리 차트 좀', '방금 문진한 애 차트로 정리해 줘', '김영수 보호자네 강아지 지난번에 왜 왔었지', '오늘 오후에 오는 애들 중에 재진 누구야'];
+const GROUPS = [
+  { tag: '차트 찾기', name: '기억나는 대로 차트 찾기', qs: ['저번달이었나 다리 다쳐 온 보더콜리 차트 좀', '어제 토한다고 온 말티즈 뭐였지', '김영수 보호자네 강아지 지난번에 왜 왔었지', '기침으로 세 번 넘게 온 노령견 있나', '작년에 온 앵무새 차트 있어?'] },
+  { tag: '문진', name: '문진 녹음 정리', qs: ['방금 문진한 애 차트로 정리해 줘', '오늘 문진 중에 차트 확정 안 한 거 보여 줘', '초코 문진 받아쓴 글 보기', '보호자가 말한 증상만 뽑아 줘', '문진에서 안 물어본 게 뭐였지'] },
+  { tag: '진료과', name: '진료과 분류', qs: ['이번 주 외과로 넘어간 거 몇 건이야', '과 못 정한 문진 있어?', '두부는 왜 미정이야', '분류 바뀐 문진 보여 줘'] },
+  { tag: '오늘 진료', name: '오늘 진료 준비', qs: ['오늘 오후에 오는 애들 중에 재진 누구야', '다음 환자 지난 차트 요약해 줘', '오늘 첫 내원은 몇 건이야', '레오 12월 2일 재진 차트 보기'] },
+  { tag: '보호자', name: '보호자 안내', qs: ['레오 보호자한테 줄 안내문 써 줘', '다음 방문 전에 물어볼 거 정리해 줘', '녹음 동의 안 받은 문진 있어?'] },
+];
+const $ = id => document.getElementById(id);
+const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; };
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const chev = '<svg width="22" height="22" style="flex:none;color:#8A8A8F" aria-hidden="true"><use href="#chev"/></svg>';
+
+const kb = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + 'KB' : (n / 1048576).toFixed(1) + 'MB';
+const kind = f => f.type.startsWith('image/') ? '사진' : f.type.startsWith('video/') ? '영상' : '음성';
+function bubble(q, files) {
+  const d = el('div', 'me');
+  if (files.length) { const box = el('div', 'att'); files.forEach(f => {
+    const u = URL.createObjectURL(f), t = f.type;
+    const m = t.startsWith('image/') ? Object.assign(new Image(), { src: u, alt: f.name }) : Object.assign(document.createElement(t.startsWith('video/') ? 'video' : 'audio'), { src: u, controls: true, preload: 'metadata' });
+    box.appendChild(m); const c = el('small'); c.textContent = `${kind(f)} ${f.name} (${kb(f.size)})`; box.appendChild(c);
+  }); d.appendChild(box); }
+  if (q) d.appendChild(document.createTextNode(q));
+  return d;
+}
+async function ask(q, files = []) {
+  showTab('chat'); $('home').hidden = true;
+  const th = $('thread'); th.appendChild(bubble(q, files));
+  const w = el('p', 'wait', '자료를 읽는 중입니다'); th.appendChild(w); toEnd();
+  const ex = files.length ? null : findExample(q); let card;
+  if (ex) { await new Promise(r => setTimeout(r, 700)); card = answer(ex); }
+  else if (!cfg.key || !cfg.model) card = answer(files.length ? NEEDKEY : NONE);
+  else { try { card = realCard(await askGemini(q || '넣은 파일을 문진 기록으로 정리해 주세요.', files), files.length); } catch (e) { card = answer({ say: 'Gemini에서 답을 받지 못했습니다. ' + esc(e.message || String(e)), pick: ['설정 열기'] }); } }
+  w.remove(); th.appendChild(card); toEnd();
+}
+function pickBtn(t) { const b = el('button', 'press'); b.type = 'button'; const sp = el('span'); sp.textContent = t; b.appendChild(sp); b.insertAdjacentHTML('beforeend', chev); b.onclick = () => t === '탐색하기 열기' ? showTab('explore') : t === '설정 열기' ? openSettings() : ask(t); return b; }
+// 모델이 준 글은 모두 글자로만 넣는다(꼬리표로 해석하지 않음)
+function realCard(r, nfiles) {
+  const c = el('section', 'card ans'); const p = el('p'); p.textContent = r.say || '답이 비어 있습니다.'; c.appendChild(p);
+  const rows = (r.rows || []).filter(x => x && x.label);
+  if (r.department) rows.push({ label: '진료과', value: r.department + (r.reason ? ' (' + r.reason + ')' : '') });
+  if (rows.length) { if (r.title) { const h = el('h3'); h.textContent = r.title; c.appendChild(h); }
+    const tb = document.createElement('table'); rows.forEach(x => { const tr = tb.insertRow(), th = document.createElement('th'); th.textContent = x.label; tr.appendChild(th); tr.insertCell().textContent = x.value || ''; });
+    const sh = el('div', 'sheet'); sh.appendChild(tb); c.appendChild(sh); }
+  if (r.transcript) { const d = el('details', 'tr'); d.appendChild(el('summary', '', '받아쓴 글 보기')); const t = el('p'); t.textContent = r.transcript; d.appendChild(t); c.appendChild(d); }
+  const now = new Date(), two = n => String(n).padStart(2, '0');
+  const src = el('p', 'src'); src.textContent = `출처: ${nfiles ? '넣은 파일 ' + nfiles + '개, ' : ''}Gemini(${cfg.model}) 응답, ${now.getFullYear()}. ${now.getMonth() + 1}. ${now.getDate()}. ${two(now.getHours())}:${two(now.getMinutes())} 기준. 병원 기록과 대조하지 않은 초안입니다.`; c.appendChild(src);
+  const pk = el('div', 'pick'); (r.picks || []).slice(0, 3).forEach(t => pk.appendChild(pickBtn(String(t)))); c.appendChild(pk);
+  return c;
+}
+function answer(a) {
+  const c = el('section', 'card ans'); c.appendChild(el('p', '', a.say));
+  if (a.rows) { c.appendChild(el('h3', '', a.title)); c.appendChild(el('div', 'sheet', '<table>' + a.rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('') + '</table>')); c.appendChild(el('p', 'src', `출처: ${a.src} (예시 자료) · ${STAMP}`.replace(' · ', ', '))); }
+  const p = el('div', 'pick'); (a.pick || []).forEach(t => p.appendChild(pickBtn(t))); c.appendChild(p);
+  return c;
+}
+function toEnd() { const s = $('scroll'); s.scrollTo({ top: s.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+function showTab(t) { $('tabs').dataset.tab = t; document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t))); $('pane-chat').hidden = t !== 'chat'; $('pane-explore').hidden = t !== 'explore'; $('form').querySelector('input').placeholder = '기억나는 대로 물어보세요'; if (t === 'explore') $('scroll').scrollTop = 0; }
+
+// 탐색하기: 카드마다 3개만 보이고 「개수 +」로 전부 펼침
+let tag = '전체'; const openSet = new Set();
+function drawExplore() {
+  const kw = $('find').value.trim(), box = $('groups'); box.innerHTML = '';
+  GROUPS.filter(g => tag === '전체' || g.tag === tag).forEach(g => {
+    const qs = g.qs.filter(q => !kw || q.includes(kw)); if (!qs.length) return;
+    const c = el('section', 'card group'), open = openSet.has(g.name) || !!kw, h = el('div', 'ghead', `<h3>${g.name}</h3>`);
+    if (qs.length > 3 && !kw) { const m = el('button', 'more press', open ? '접기' : `${qs.length} +`); m.type = 'button'; m.setAttribute('aria-expanded', String(open)); m.onclick = () => { open ? openSet.delete(g.name) : openSet.add(g.name); drawExplore(); }; h.appendChild(m); }
+    c.appendChild(h);
+    (open ? qs : qs.slice(0, 3)).forEach(q => { const b = el('button', 'q', `<span>${q}</span>${chev}`); b.type = 'button'; b.onclick = () => ask(q); c.appendChild(b); });
+    box.appendChild(c);
+  });
+  if (!box.children.length) box.appendChild(el('p', 'none', '찾는 질문이 없습니다. 다른 낱말로 찾아보세요.'));
+}
+['전체', ...GROUPS.map(g => g.tag)].forEach(t => { const b = el('button', 'press', t); b.type = 'button'; b.setAttribute('aria-pressed', String(t === tag)); b.onclick = () => { tag = t; document.querySelectorAll('#chips button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); drawExplore(); }; $('chips').appendChild(b); });
+SUGGEST.forEach(q => { const b = el('button', 'press', q); b.type = 'button'; b.onclick = () => ask(q); $('sug').appendChild(b); });
+$('find').oninput = drawExplore; drawExplore();
+
+// 서랍, 프로필 메뉴, 탭, 입력
+$('burger').onclick = () => document.body.classList.add('open');
+$('shade').onclick = () => document.body.classList.remove('open');
+$('drawer').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; document.querySelectorAll('#drawer button').forEach(x => x.removeAttribute('aria-current')); b.setAttribute('aria-current', 'true'); document.body.classList.remove('open'); });
+$('me').onclick = e => { e.stopPropagation(); const m = $('menu'); m.hidden = !m.hidden; $('me').setAttribute('aria-expanded', String(!m.hidden)); };
+document.addEventListener('click', e => { if (!e.target.closest('#menu')) { $('menu').hidden = true; $('me').setAttribute('aria-expanded', 'false'); } });
+$('newchat').onclick = () => { $('thread').innerHTML = ''; $('home').hidden = false; $('menu').hidden = true; showTab('chat'); };
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$('form').onsubmit = e => { e.preventDefault(); const v = $('text').value.trim(); if (!v && !pending.length) return; const fs = pending; pending = []; drawTray(); $('text').value = ''; $('text').blur(); ask(v, fs); };
+// 폰 자판이 올라오면 탭 줄을 접어 입력 줄에 자리를 줌
+const coarse = matchMedia('(pointer: coarse)');
+$('text').addEventListener('focus', () => { if (coarse.matches) document.body.classList.add('kb'); });
+$('text').addEventListener('blur', () => document.body.classList.remove('kb'));
+
+// ----- 첨부 -----
+const MAX_BYTES = 14 * 1024 * 1024; // 한 번에 보낼 수 있는 요청 크기(20MB) 안에 들도록
+let pending = [];
+function drawTray() {
+  const t = $('tray'); t.innerHTML = ''; t.hidden = !pending.length;
+  pending.forEach((f, i) => { const d = el('div', 'f'); const n = el('span'); n.textContent = f.name; d.appendChild(n); d.appendChild(el('small', '', `${kind(f)} ${kb(f.size)}`));
+    const x = el('button', 'press', '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#111113" stroke-width="2.4" stroke-linecap="round"/></svg>'); x.type = 'button'; x.setAttribute('aria-label', f.name + ' 빼기'); x.onclick = () => { pending.splice(i, 1); drawTray(); }; d.appendChild(x); t.appendChild(d); });
+  $('scroll').style.paddingBottom = pending.length ? `calc(var(--sab) + ${190 + t.offsetHeight + 8}px)` : '';
+}
+function addFiles(list) {
+  const ok = [...list].filter(f => /^(image|video|audio)\//.test(f.type)); let msg = ok.length < list.length ? '사진, 영상, 음성 파일만 넣을 수 있습니다.' : '';
+  for (const f of ok) { if (pending.reduce((a, x) => a + x.size, 0) + f.size > MAX_BYTES) { msg = '한 번에 14MB까지 넣을 수 있습니다. 더 긴 녹음과 영상은 개발 중입니다.'; break; } pending.push(f); }
+  drawTray(); if (msg) toast(msg);
+}
+function toast(m) { let t = $('toast'); if (!t) { t = el('div'); t.id = 'toast'; t.setAttribute('role', 'status'); t.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--sat) + 84px);z-index:70;max-width:min(92vw,520px);background:#111113;color:#fff;padding:14px 18px;border-radius:16px;font-size:17px;font-weight:600'; document.body.appendChild(t); } t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200); }
+$('attach').onclick = () => $('file').click();
+$('file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+const mainEl = document.querySelector('.main');
+mainEl.addEventListener('dragover', e => { e.preventDefault(); mainEl.classList.add('drag'); });
+mainEl.addEventListener('dragleave', e => { if (!mainEl.contains(e.relatedTarget)) mainEl.classList.remove('drag'); });
+mainEl.addEventListener('drop', e => { e.preventDefault(); mainEl.classList.remove('drag'); addFiles(e.dataTransfer.files); });
+
+// ----- 설정과 Gemini 연결 -----
+const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
+const cfg = { key: store.get('gemini-key'), model: store.get('gemini-model') };
+const API = 'https://generativelanguage.googleapis.com/v1beta/';
+const DEPTS = ['내과', '외과', '피부과', '안과', '치과', '응급', '미정'];
+const turns = []; // 실제 대화 기록(글만 남김)
+const SCHEMA = { type: 'OBJECT', required: ['say'], properties: { say: { type: 'STRING' }, title: { type: 'STRING' }, rows: { type: 'ARRAY', items: { type: 'OBJECT', required: ['label', 'value'], properties: { label: { type: 'STRING' }, value: { type: 'STRING' } } } }, department: { type: 'STRING' }, reason: { type: 'STRING' }, transcript: { type: 'STRING' }, picks: { type: 'ARRAY', items: { type: 'STRING' } } } };
+const sysPrompt = () => `당신은 동물병원 수의사를 돕는 문진 정리 도우미입니다. 오늘은 ${new Date().toLocaleDateString('ko-KR')}입니다.
+- 음성이나 영상 파일을 받으면 수의사와 보호자의 대화를 받아쓰고(transcript, "수의사: ...", "보호자: ..." 줄바꿈), 차트 초안을 rows에 항목별로 정리합니다. 항목 예: 환자, 주 호소, 경과, 먹은 것과 환경 변화, 기존 병력과 복용 약, 확인이 필요한 곳.
+- 사진을 받으면 보이는 모습만 적습니다.
+- department에는 ${DEPTS.join(', ')} 가운데 하나를 적고 reason에 근거가 된 말을 짧게 적습니다. 판단할 내용이 없으면 department를 비웁니다. 두 과에 걸치면 미정으로 두고 후보를 reason에 적습니다.
+- 파일과 대화에 실제로 있는 내용만 적습니다. 들리지 않거나 말하지 않은 것은 "말하지 않음" 또는 "들리지 않음"으로 적고 지어내지 않습니다.
+- 병명 진단, 처방, 처치 지시는 하지 않습니다. 판단은 수의사가 합니다.
+- 병원의 지난 차트와 예약 기록은 아직 연결되어 있지 않습니다. 그런 기록을 묻는 질문에는 연결되지 않아 찾을 수 없다고 답합니다.
+- say는 짧고 담백한 존댓말 한두 문장, 이모지 없음. title은 표 제목. picks는 이어서 할 만한 요청 0~3개(짧은 한국어).`;
+const b64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(new Error('파일을 읽지 못했습니다.')); r.readAsDataURL(f); });
+const mimeOf = f => ({ 'audio/x-m4a': 'audio/mp4', 'audio/m4a': 'audio/mp4', 'audio/mpeg3': 'audio/mp3', 'audio/x-wav': 'audio/wav', 'video/quicktime': 'video/mov' })[f.type] || f.type;
+async function gfetch(path, init = {}) {
+  let r; try { r = await fetch(API + path, { ...init, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key } }); } catch (e) { throw new Error('인터넷 연결을 확인해 주세요.'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 400 && /API key/i.test(j.error?.message || '') ? '키가 맞지 않습니다.' : r.status === 429 ? '사용 한도를 넘었습니다. 잠시 뒤 다시 시도해 주세요.' : (j.error?.message || '오류 ' + r.status));
+  return j;
+}
+async function listModels() { const j = await gfetch('models?pageSize=200'); return (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, '')); }
+async function askGemini(q, files) {
+  const parts = []; for (const f of files) parts.push({ inline_data: { mime_type: mimeOf(f), data: await b64(f) } }); parts.push({ text: q });
+  const j = await gfetch('models/' + encodeURIComponent(cfg.model) + ':generateContent', { method: 'POST', body: JSON.stringify({ system_instruction: { parts: [{ text: sysPrompt() }] }, contents: [...turns, { role: 'user', parts }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA } }) });
+  const c = j.candidates?.[0], text = (c?.content?.parts || []).map(p => p.text || '').join('');
+  if (!text) throw new Error(j.promptFeedback?.blockReason ? '요청이 차단되었습니다(' + j.promptFeedback.blockReason + ').' : '답이 비어 있습니다' + (c?.finishReason ? '(' + c.finishReason + ').' : '.'));
+  let r; try { r = JSON.parse(text); } catch (e) { r = { say: text }; }
+  turns.push({ role: 'user', parts: [{ text: (files.length ? `[넣은 파일: ${files.map(f => f.name).join(', ')}] ` : '') + q }] }, { role: 'model', parts: [{ text }] }); if (turns.length > 12) turns.splice(0, turns.length - 12);
+  return r;
+}
+// 탑재 모델 현황. 상태: on 사용 중, dev 개발 중, demo 예시 화면
+const MODELS = [
+  ['음성 받아쓰기', () => 'Gemini ' + (cfg.model || '(범용 모델)') + ', 음성 파일을 넣으면 동작', () => cfg.model ? 'on' : 'off'],
+  ['차트 초안 작성', () => 'Gemini ' + (cfg.model || '(범용 모델)'), () => cfg.model ? 'on' : 'off'],
+  ['진료과 분류', () => 'Gemini 지시문 분류(' + DEPTS.join(', ') + ')', () => cfg.model ? 'on' : 'off'],
+  ['사진, 영상 읽기', () => 'Gemini ' + (cfg.model || '(범용 모델)') + ', 한 번에 14MB까지', () => cfg.model ? 'on' : 'off'],
+  ['음성 받아쓰기(자체)', () => 'Whisper large-v3, 병원 안 서버에서 처리', () => 'dev'],
+  ['화자 구분(수의사, 보호자)', () => '전용 화자 구분 모델. 지금은 Gemini가 문맥으로 추정', () => 'dev'],
+  ['진료과 분류(자체)', () => '한국어 소형 모델 학습(KLUE-RoBERTa). 정답지 수집 단계', () => 'dev'],
+  ['수의학 용어 교정', () => '용어 사전으로 받아쓴 글 바로잡기', () => 'dev'],
+  ['긴 녹음, 큰 영상', () => '14MB를 넘는 파일 올리기', () => 'dev'],
+  ['지난 차트, 예약 기록 찾기', () => '병원 기록 연결 전. 지금 답은 예시 자료', () => 'demo'],
+  ['말로 묻고 답 듣기', () => '음성 모드 화면만 있음. 실제 인식 연결 전', () => 'demo'],
+];
+const LABEL = { on: '사용 중', off: '키 필요', dev: '개발 중', demo: '예시 화면' };
+function drawSet() {
+  $('mlist').innerHTML = ''; MODELS.forEach(([n, d, st]) => { const r = el('div', 'mrow'); r.appendChild(el('b', '', n)); const sp = el('span'); sp.textContent = d(); r.appendChild(sp); r.appendChild(el('em', st(), LABEL[st()])); $('mlist').appendChild(r); });
+  $('keystat').textContent = !cfg.key ? '키가 없습니다. 지금은 예시 자료로만 답합니다.' : cfg.model ? `연결됨. ${cfg.model} 모델로 답합니다.` : '키가 저장되어 있습니다. 연결 확인을 눌러 주세요.';
+}
+function fillModels(names) { const sel = $('model'); sel.innerHTML = ''; names.forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; sel.appendChild(o); }); sel.disabled = !names.length; if (names.length) { if (!names.includes(cfg.model)) cfg.model = names.find(n => /flash/.test(n) && !/lite|image|tts|live|audio|embed/.test(n)) || names.find(n => /^gemini/.test(n)) || names[0]; sel.value = cfg.model; store.set('gemini-model', cfg.model); } }
+async function connect() {
+  $('keystat').textContent = '연결을 확인하는 중입니다';
+  try { const names = await listModels(); if (!names.length) throw new Error('쓸 수 있는 모델이 없습니다.'); fillModels(names); } catch (e) { cfg.model = ''; store.set('gemini-model', ''); drawSet(); $('keystat').textContent = '연결하지 못했습니다. ' + (e.message || e); return; }
+  drawSet();
+}
+function openSettings(toModels) { $('menu').hidden = true; $('set').hidden = false; $('key').value = cfg.key; drawSet(); if (cfg.key && $('model').disabled) connect(); if (toModels === true) $('models-h').scrollIntoView(); else $('set').scrollTop = 0; }
+$('openset').onclick = () => openSettings(); $('openmodels').onclick = () => openSettings(true);
+$('setclose').onclick = () => $('set').hidden = true;
+$('keysave').onclick = () => { cfg.key = $('key').value.trim(); store.set('gemini-key', cfg.key); if (!cfg.key) { cfg.model = ''; store.set('gemini-model', ''); fillModels([]); $('model').innerHTML = '<option value="">연결 확인 뒤 고를 수 있습니다</option>'; drawSet(); return; } connect(); };
+$('keydel').onclick = () => { $('key').value = ''; $('keysave').onclick(); turns.length = 0; };
+$('model').onchange = e => { cfg.model = e.target.value; store.set('gemini-model', cfg.model); drawSet(); };
+
+// 음성 모드(시안: 실제 인식 대신 예시 문장을 보여 줌)
+let vt = [];
+function voiceOpen() {
+  $('voice').hidden = false; $('voice').classList.add('live'); $('heard').innerHTML = ''; $('vstate').textContent = '듣는 중'; $('vmute').setAttribute('aria-pressed', 'false'); $('vmute').textContent = '마이크 끄기';
+  const q = '어제 토한다고 온 말티즈 뭐였지';
+  vt = [setTimeout(() => { $('heard').appendChild(el('p', '', esc(q))); $('vstate').textContent = '자료를 읽는 중입니다'; $('voice').classList.remove('live'); }, 1400),
+        setTimeout(() => { $('heard').appendChild(el('p', 'a', '어제 구토로 온 말티즈는 초코 1건입니다. 이틀 전부터 구토가 있었고 밥을 남겼다고 말했습니다. 내과로 분류되어 있습니다. (예시 자료)')); $('vstate').textContent = '답변'; }, 2500)];
+  voiceOpen.q = q;
+}
+function voiceClose() { vt.forEach(clearTimeout); $('voice').hidden = true; }
+$('mic').onclick = () => { let ok = null; try { ok = localStorage.getItem('voice-consent'); } catch (e) {} ok === 'yes' ? voiceOpen() : $('ask').hidden = false; };
+$('askyes').onclick = () => { try { localStorage.setItem('voice-consent', 'yes'); } catch (e) {} $('ask').hidden = true; voiceOpen(); };
+$('askno').onclick = () => { $('ask').hidden = true; $('text').focus(); };
+$('vend').onclick = voiceClose;
+$('vmute').onclick = () => { const on = $('vmute').getAttribute('aria-pressed') !== 'true'; $('vmute').setAttribute('aria-pressed', String(on)); $('vmute').textContent = on ? '마이크 켜기' : '마이크 끄기'; $('vstate').textContent = on ? '마이크 꺼짐' : '듣는 중'; $('voice').classList.toggle('live', !on); };
+$('vtext').onclick = () => { voiceClose(); ask(voiceOpen.q); };
+</script>
+</body>
+</html>
