@@ -211,7 +211,7 @@
     box-shadow: inset 0 2px 3px rgba(255,255,255,.95), inset 0 -6px 12px rgba(17,17,19,.05), 0 12px 26px -12px rgba(17,17,19,.3), 0 2px 5px -2px rgba(17,17,19,.1); }
   .orb::after { content: none; }
   /* 귀 끝까지 구슬 안에 들어오게 작게 넣음. 꼬리만 옆에서 잘림 */
-  .logo { position: absolute; height: calc(var(--s) * .88); width: auto; left: calc(var(--s) * .21); top: calc(var(--s) * .12); filter: url(#nowhite); pointer-events: none; }
+  .logo { position: absolute; height: calc(var(--s) * .88); width: auto; left: calc(var(--s) * .21); top: calc(var(--s) * .12); filter: url(#nowhite); mix-blend-mode: multiply; pointer-events: none; }
   .brand { gap: 4px; }
   .brand { padding-top: 0; }
   /* 인사말 둘째 줄: 유리 글자. 위는 밝고 가운데에 굴절선, 아래는 짙게, 가장자리에 흰 테, 비스듬한 반사 */
@@ -224,7 +224,7 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <filter id="nowhite" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -9 -9 -9 0 26.4"/></filter>
+  <filter id="nowhite" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -14 -14 -14 0 38.2"/></filter>
   <symbol id="cross" viewBox="0 0 40 40"><path d="M15 4h10a2 2 0 0 1 2 2v7h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7v7a2 2 0 0 1-2 2H15a2 2 0 0 1-2-2v-7H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2h7V6a2 2 0 0 1 2-2z" fill="currentColor"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="i-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -473,12 +473,16 @@ async function ask(q, files = []) {
   const ex = files.length ? null : findExample(q); let card;
   if (ex) { await new Promise(r => setTimeout(r, 700)); card = answer(ex); }
   else {
-    const hasGem = !!(cfg.key && cfg.model), aud = cfg.asrOk ? files.filter(f => f.type.startsWith('audio/')) : [], rest = files.filter(f => !aud.includes(f));
+    const hasGem = !!(cfg.key && cfg.model), allAud = files.filter(f => f.type.startsWith('audio/'));
+    if (allAud.length && !cfg.asrOff && !cfg.asrOk) await checkASR();
+    const aud = cfg.asrOk ? allAud : [], rest = files.filter(f => !aud.includes(f));
     let tr = null, trErr = '';
     if (aud.length) { try { tr = await localASR(aud); } catch (e) { trErr = e.message || String(e); } }
     const meta = { nfiles: files.length, asr: tr, gem: false };
+    const blocked = allAud.length && !tr && !cfg.asrOff; // 받아쓰기를 쓰기로 했는데 못 한 경우: 음성을 밖으로 보내지 않음
     try {
-      if (tr && !hasGem) card = realCard({ say: '이 컴퓨터의 Whisper로 받아썼습니다. 차트 초안과 진료과 분류는 설정에서 Gemini 키를 넣으면 이어서 합니다.', transcript: tr.text, picks: ['설정 열기'] }, meta, true);
+      if (blocked) card = answer({ say: '음성은 이 컴퓨터의 Whisper로만 받아씁니다. 지금은 받아쓰기 서버에 닿지 않아 음성을 보내지 않았습니다. ' + esc(trErr || '이 컴퓨터에서 받아쓰기 서버가 켜져 있는지 확인해 주세요.'), pick: ['설정 열기'] });
+      else if (tr && !hasGem) card = realCard({ say: '이 컴퓨터의 Whisper로 받아썼습니다. 차트 초안과 진료과 분류는 설정에서 Gemini 키를 넣으면 이어서 합니다.', transcript: tr.text, picks: ['설정 열기'] }, meta, true);
       else if (!hasGem) card = answer(trErr ? { say: '이 컴퓨터에서 받아쓰지 못했습니다. ' + esc(trErr), pick: ['설정 열기'] } : files.length ? NEEDKEY : NONE);
       else if (tr) { const r = await askGemini((q || '받아쓴 문진을 차트 초안으로 정리해 주세요.') + '\n\n[이 컴퓨터에서 받아쓴 글. 화자 표시가 없으니 문맥으로 수의사와 보호자를 구분하십시오. transcript는 비워 두십시오.]\n' + tr.text, rest, q); r.transcript = tr.text; meta.gem = true; card = realCard(r, meta); }
       else { const r = await askGemini(q || '넣은 파일을 문진 기록으로 정리해 주세요.', files); meta.gem = true; meta.note = trErr ? '이 컴퓨터에서 받아쓰지 못해 음성을 Gemini로 보냈습니다.' : ''; card = realCard(r, meta); }
@@ -577,7 +581,7 @@ const cfg = { key: store.get('gemini-key'), model: store.get('gemini-model'), as
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
 const DEPTS = ['내과', '외과', '피부과', '안과', '치과', '응급', '미정'];
 const turns = []; // 실제 대화 기록(글만 남김)
-const SCHEMA = { type: 'OBJECT', required: ['say'], properties: { say: { type: 'STRING' }, title: { type: 'STRING' }, rows: { type: 'ARRAY', items: { type: 'OBJECT', required: ['label', 'value'], properties: { label: { type: 'STRING' }, value: { type: 'STRING' } } } }, department: { type: 'STRING' }, reason: { type: 'STRING' }, transcript: { type: 'STRING' }, picks: { type: 'ARRAY', items: { type: 'STRING' } } } };
+const SCHEMA = { type: 'OBJECT', required: ['say', 'rows'], properties: { say: { type: 'STRING' }, title: { type: 'STRING' }, rows: { type: 'ARRAY', items: { type: 'OBJECT', required: ['label', 'value'], properties: { label: { type: 'STRING' }, value: { type: 'STRING' } } } }, department: { type: 'STRING' }, reason: { type: 'STRING' }, transcript: { type: 'STRING' }, picks: { type: 'ARRAY', items: { type: 'STRING' } } } };
 const sysPrompt = () => `당신은 동물병원 수의사를 돕는 문진 정리 도우미입니다. 오늘은 ${new Date().toLocaleDateString('ko-KR')}입니다.
 - 음성이나 영상 파일을 받으면 수의사와 보호자의 대화를 받아쓰고(transcript, "수의사: ...", "보호자: ..." 줄바꿈), 차트 초안을 rows에 항목별로 정리합니다. 항목 예: 환자, 주 호소, 경과, 먹은 것과 환경 변화, 기존 병력과 복용 약, 확인이 필요한 곳.
 - 사진을 받으면 보이는 모습만 적습니다.
@@ -585,6 +589,7 @@ const sysPrompt = () => `당신은 동물병원 수의사를 돕는 문진 정�
 - 파일과 대화에 실제로 있는 내용만 적습니다. 들리지 않거나 말하지 않은 것은 "말하지 않음" 또는 "들리지 않음"으로 적고 지어내지 않습니다.
 - 병명 진단, 처방, 처치 지시는 하지 않습니다. 판단은 수의사가 합니다.
 - 병원의 지난 차트와 예약 기록은 아직 연결되어 있지 않습니다. 그런 기록을 묻는 질문에는 연결되지 않아 찾을 수 없다고 답합니다.
+- 문진 음성, 영상, 받아쓴 글을 받았으면 rows를 반드시 채웁니다. 최소한 환자, 주 호소, 경과, 그 밖에 말한 것(식욕, 구토·설사 여부 등)을 항목으로 나누고 department도 적습니다. rows가 비면 화면에 아무것도 보이지 않습니다. 단순한 질문에만 rows를 빈 배열로 둡니다.
 - say는 짧고 담백한 존댓말 한두 문장, 이모지 없음. title은 표 제목. picks는 이어서 할 만한 요청 0~3개(짧은 한국어).`;
 const b64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(new Error('파일을 읽지 못했습니다.')); r.readAsDataURL(f); });
 const mimeOf = f => ({ 'audio/x-m4a': 'audio/mp4', 'audio/m4a': 'audio/mp4', 'audio/mpeg3': 'audio/mp3', 'audio/x-wav': 'audio/wav', 'video/quicktime': 'video/mov' })[f.type] || f.type;
@@ -595,12 +600,14 @@ async function gfetch(path, init = {}) {
   return j;
 }
 async function listModels() { const j = await gfetch('models?pageSize=200'); return (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, '')); }
-async function askGemini(q, files) {
+async function askGemini(q, files, _x, retry) {
   const parts = []; for (const f of files) parts.push({ inline_data: { mime_type: mimeOf(f), data: await b64(f) } }); parts.push({ text: q });
   const j = await gfetch('models/' + encodeURIComponent(cfg.model) + ':generateContent', { method: 'POST', body: JSON.stringify({ system_instruction: { parts: [{ text: sysPrompt() }] }, contents: [...turns, { role: 'user', parts }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA } }) });
   const c = j.candidates?.[0], text = (c?.content?.parts || []).map(p => p.text || '').join('');
   if (!text) throw new Error(j.promptFeedback?.blockReason ? '요청이 차단되었습니다(' + j.promptFeedback.blockReason + ').' : '답이 비어 있습니다' + (c?.finishReason ? '(' + c.finishReason + ').' : '.'));
   let r; try { r = JSON.parse(text); } catch (e) { r = { say: text }; }
+  const chartish = files.some(f => /^(audio|video)\//.test(f.type)) || q.includes('[이 컴퓨터에서 받아쓴 글');
+  if (chartish && !(r.rows || []).length && !retry) return askGemini(q + '\n\n방금 답에는 rows가 비어 있었습니다. 차트 초안 항목을 rows에 반드시 채우고 department도 적어 주십시오.', files, null, true);
   turns.push({ role: 'user', parts: [{ text: (files.length ? `[넣은 파일: ${files.map(f => f.name).join(', ')}] ` : '') + q }] }, { role: 'model', parts: [{ text }] }); if (turns.length > 12) turns.splice(0, turns.length - 12);
   return r;
 }
