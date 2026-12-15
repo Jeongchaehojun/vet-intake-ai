@@ -185,6 +185,12 @@
   .drawer .out { display: flex; align-items: center; justify-content: flex-start; gap: 14px; min-height: 62px; padding: 0 20px; border-radius: 20px; background: #fff; border: 1px solid #E3E3E6; font-size: 19px; font-weight: 600; }
   .drawer .note { margin: 12px 0 0; padding: 16px 18px; border-radius: 20px; background: #E9E9EB; font-size: 16px; line-height: 1.6; color: var(--sub); }
   .drawer .note b { color: var(--ink); }
+  .drawer .hi { display: grid; gap: 2px; width: 100%; min-height: 60px; padding: 9px 14px; margin-bottom: 2px; border-radius: 18px; text-align: left; font-size: 18px; font-weight: 500; }
+  .drawer .hi:hover { background: #ECECEE; } .drawer .hi[aria-current="true"] { background: #E9E9EB; font-weight: 700; }
+  .drawer .hi span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; color: var(--ink); }
+  .drawer .hi small { font-size: 15px; font-weight: 400; color: var(--mut); }
+  .drawer .hclear { min-height: 48px; padding: 0 14px; margin: 2px 0 8px; border-radius: 16px; font-size: 16px; color: var(--sub); text-decoration: underline; text-underline-offset: 4px; }
+  .me .gone { display: block; font-size: 15px; opacity: .75; margin-bottom: 4px; }
   .glass { background: rgba(255,255,255,.2); box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.4), 0 14px 34px -14px rgba(17,17,19,.22), 0 2px 6px -2px rgba(17,17,19,.08); }
   .hello { margin: 26px 4px 30px; font-size: clamp(32px, 4.6vw, 56px); letter-spacing: -.035em; line-height: 1.22; text-shadow: 0 8px 22px rgba(17,17,19,.14); }
   .hello span { text-shadow: none; filter: drop-shadow(0 8px 16px rgba(79,169,232,.3)); }
@@ -251,6 +257,8 @@
     <button type="button" class="new press" id="newchat2"><svg width="26" height="26" aria-hidden="true"><use href="#i-plus"/></svg>새 대화</button>
     <h2>채널</h2>
     <button type="button" class="ch" data-tag="전체" aria-current="true"><i><svg width="24" height="24" aria-hidden="true"><use href="#cross"/></svg></i>전체</button><button type="button" class="ch" data-tag="차트 찾기"><i><svg width="24" height="24" aria-hidden="true"><use href="#i-find"/></svg></i>차트 찾기</button><button type="button" class="ch" data-tag="문진"><i><svg width="24" height="24" aria-hidden="true"><use href="#i-mic"/></svg></i>문진 녹음</button><button type="button" class="ch" data-tag="진료과"><i><svg width="24" height="24" aria-hidden="true"><use href="#i-tag"/></svg></i>진료과 분류</button><button type="button" class="ch" data-tag="오늘 진료"><i><svg width="24" height="24" aria-hidden="true"><use href="#i-cal"/></svg></i>오늘 진료</button><button type="button" class="ch" data-tag="보호자"><i><svg width="24" height="24" aria-hidden="true"><use href="#i-user"/></svg></i>보호자 안내</button>
+    <h2 id="hist-h" hidden>지난 대화</h2>
+    <div id="hist"></div>
     <div class="grow"></div>
     <button type="button" class="out press" id="drawerset"><svg width="24" height="24" aria-hidden="true"><use href="#i-gear"/></svg>설정과 탑재 모델</button>
     <p class="note" id="note"></p>
@@ -498,14 +506,16 @@ async function ask(q, files = []) {
     } catch (e) { card = tr ? realCard({ say: '받아쓰기는 끝났지만 Gemini에서 답을 받지 못했습니다. ' + (e.message || e), transcript: tr.text, picks: ['설정 열기'] }, meta, true) : answer({ say: 'Gemini에서 답을 받지 못했습니다. ' + esc(e.message || String(e)), pick: ['설정 열기'] }); }
   }
   w.remove(); th.appendChild(card); toEnd();
+  saveItem({ q, files: files.map(f => ({ kind: kind(f), name: f.name, size: f.size })), rec: card._rec });
 }
 function pickBtn(t) { const b = el('button', 'press'); b.type = 'button'; const sp = el('span'); sp.textContent = t; b.appendChild(sp); b.insertAdjacentHTML('beforeend', chev); b.onclick = () => t === '탐색하기 열기' ? showTab('explore') : t === '설정 열기' ? openSettings() : ask(t); return b; }
 // 모델이 준 글은 모두 글자로만 넣는다(꼬리표로 해석하지 않음)
 function realCard(r, meta, openTr) {
+  meta.model = meta.model || cfg.model;
   const c = el('section', 'card ans');
   const tl = el('div', 'trail'); const add = t => { const x = el('span'); x.textContent = t; tl.appendChild(x); };
   if (meta.asr) add(`받아쓰기: ${meta.asr.model}, 이 컴퓨터, ${meta.asr.took_sec}초`);
-  if (meta.gem) add(`${meta.gemAudio ? '받아쓰기와 정리' : meta.asr ? '정리와 분류' : '답'}: Gemini ${cfg.model}, ${meta.gemSec.toFixed(1)}초`);
+  if (meta.gem) add(`${meta.gemAudio ? '받아쓰기와 정리' : meta.asr ? '정리와 분류' : '답'}: Gemini ${meta.model}, ${meta.gemSec.toFixed(1)}초`);
   if (tl.children.length) c.appendChild(tl);
   const p = el('p'); p.textContent = r.say || '답이 비어 있습니다.'; c.appendChild(p);
   const rows = (r.rows || []).filter(x => x && x.label);
@@ -517,12 +527,14 @@ function realCard(r, meta, openTr) {
   const now = new Date(), two = n => String(n).padStart(2, '0');
   const src = el('p', 'src'); src.textContent = '출처: ' + [meta.nfiles ? '넣은 파일 ' + meta.nfiles + '개' : '', meta.asr ? `받아쓰기 ${meta.asr.model}(이 컴퓨터, ${meta.asr.audio_sec}초 음성을 ${meta.asr.took_sec}초에)` : '', meta.gem ? `정리 Gemini(${cfg.model})` : '', `${now.getFullYear()}. ${now.getMonth() + 1}. ${now.getDate()}. ${two(now.getHours())}:${two(now.getMinutes())} 기준`].filter(Boolean).join(', ') + '. ' + (meta.note ? meta.note + ' ' : '') + (meta.gem ? '병원 기록과 대조하지 않은 초안입니다.' : '받아쓴 글은 틀린 곳이 있을 수 있습니다.'); c.appendChild(src);
   const pk = el('div', 'pick'); (r.picks || []).slice(0, 3).forEach(t => pk.appendChild(pickBtn(String(t)))); c.appendChild(pk);
+  c._rec = { t: 'r', r, meta, openTr };
   return c;
 }
 function answer(a) {
   const c = el('section', 'card ans'); c.appendChild(el('p', '', a.say));
   if (a.rows) { c.appendChild(el('h3', '', a.title)); c.appendChild(el('div', 'sheet', '<table>' + a.rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('') + '</table>')); c.appendChild(el('p', 'src', `출처: ${a.src} (예시 자료) · ${STAMP}`.replace(' · ', ', '))); }
   const p = el('div', 'pick'); (a.pick || []).forEach(t => p.appendChild(pickBtn(t))); c.appendChild(p);
+  c._rec = { t: 'a', a };
   return c;
 }
 function toEnd() { const s = $('scroll'); s.scrollTo({ top: s.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
@@ -551,11 +563,36 @@ $('find').oninput = drawExplore; drawExplore();
 const wide = matchMedia('(min-width: 900px)');
 $('burger').onclick = () => wide.matches ? document.body.classList.toggle('closed') : document.body.classList.add('open');
 $('shade').onclick = () => document.body.classList.remove('open');
-function newChat() { $('thread').innerHTML = ''; $('home').hidden = false; $('menu').hidden = true; turns.length = 0; showTab('chat'); $('scroll').scrollTop = 0; }
+function newChat() { $('thread').innerHTML = ''; $('home').hidden = false; $('menu').hidden = true; turns.length = 0; cur = null; drawHist(); showTab('chat'); $('scroll').scrollTop = 0; }
+// 지난 대화: 이 기기의 브라우저에만 남김(글과 표만, 넣은 파일은 남기지 않음). 30개까지.
+let chats = [], cur = null; try { chats = JSON.parse(localStorage.getItem('chats') || '[]'); } catch (e) {}
+function keep() { chats = chats.slice(0, 30); for (;;) { try { localStorage.setItem('chats', JSON.stringify(chats)); return; } catch (e) { if (chats.length <= 1) return; chats.pop(); } } }
+function saveItem(it) {
+  let c = chats.find(x => x.id === cur);
+  if (!c) { c = { id: cur = Date.now().toString(36), title: (it.q || (it.files[0] ? it.files[0].kind + ' ' + it.files[0].name : '대화')).slice(0, 40), items: [] }; }
+  c.items.push(it); c.turns = turns.slice(); c.at = Date.now();
+  chats = [c, ...chats.filter(x => x !== c)]; keep(); drawHist();
+}
+function openChat(id) {
+  const c = chats.find(x => x.id === id); if (!c) return;
+  cur = id; turns.length = 0; turns.push(...(c.turns || [])); const th = $('thread'); th.innerHTML = ''; $('home').hidden = true; $('set').hidden = true; showTab('chat'); document.body.classList.remove('open');
+  c.items.forEach(it => {
+    const b = bubble(it.q, []); if (it.files && it.files.length) { const g = el('span', 'gone'); g.textContent = it.files.map(f => `${f.kind} ${f.name} (${kb(f.size)})`).join(', ') + ', 파일은 남기지 않음'; b.prepend(g); } th.appendChild(b);
+    const r = it.rec; if (r) th.appendChild(r.t === 'r' ? realCard(r.r, r.meta, r.openTr) : answer(r.a));
+  });
+  drawHist(); $('scroll').scrollTop = 0;
+}
+function drawHist() {
+  const box = $('hist'); box.innerHTML = ''; $('hist-h').hidden = !chats.length;
+  const day = t => { const d = new Date(t), n = new Date(); return d.toDateString() === n.toDateString() ? `오늘 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : `${d.getMonth() + 1}월 ${d.getDate()}일`; };
+  chats.forEach(c => { const b = el('button', 'hi'); b.type = 'button'; if (c.id === cur) b.setAttribute('aria-current', 'true'); const t = el('span'); t.textContent = c.title; const m = el('small'); m.textContent = day(c.at); b.append(t, m); b.onclick = () => openChat(c.id); box.appendChild(b); });
+  if (chats.length) { const d = el('button', 'hclear'); d.type = 'button'; d.textContent = '지난 대화 모두 지우기'; d.onclick = () => { if (!confirm('이 기기에 남은 지난 대화를 모두 지울까요?')) return; chats = []; cur = null; keep(); drawHist(); }; box.appendChild(d); }
+}
+drawHist();
 document.querySelectorAll('#drawer .ch').forEach(b => b.onclick = () => { document.querySelectorAll('#drawer .ch').forEach(x => x.removeAttribute('aria-current')); b.setAttribute('aria-current', 'true'); document.body.classList.remove('open'); setTag(b.dataset.tag); showTab('explore'); });
 $('newchat2').onclick = () => { document.body.classList.remove('open'); newChat(); };
 $('drawerset').onclick = () => { document.body.classList.remove('open'); openSettings(); };
-function drawNote() { if (cfg.gw) { $('note').innerHTML = '<b>시범 운영</b> 이 주소는 주최자 컴퓨터를 거쳐 동작합니다. 음성은 그 컴퓨터의 Whisper가 받아쓰고, 받아쓴 글과 질문은 Gemini로 보내 답합니다. 실제 환자나 보호자 정보는 넣지 마십시오. 대화는 저장하지 않습니다.'; return; } const a = cfg.asrOk ? '음성 파일은 이 컴퓨터에서 받아씁니다. ' : ''; $('note').innerHTML = '<b>시범 운영</b> ' + (cfg.model ? a + (cfg.asrOk ? '받아쓴 글과 직접 쓴 질문은' : '넣은 파일과 직접 쓴 질문은') + ' Gemini로 보내 실제로 답합니다. 지난 차트와 예약은 예시 자료입니다.' : a + (cfg.asrOk ? '차트 초안과 진료과 분류는 설정에서 Gemini 키를 넣어야 합니다.' : '지금은 예시 자료로 답합니다. 설정에서 Gemini 키를 넣으면 넣은 파일을 실제로 읽습니다.')) + ' 대화는 저장하지 않습니다.'; }
+function drawNote() { if (cfg.gw) { $('note').innerHTML = '<b>시범 운영</b> 이 주소는 주최자 컴퓨터를 거쳐 동작합니다. 음성은 그 컴퓨터의 Whisper가 받아쓰고, 받아쓴 글과 질문은 Gemini로 보내 답합니다. 실제 환자나 보호자 정보는 넣지 마십시오. 대화 기록은 이 기기의 브라우저에만 남고, 넣은 파일은 남기지 않습니다.'; return; } const a = cfg.asrOk ? '음성 파일은 이 컴퓨터에서 받아씁니다. ' : ''; $('note').innerHTML = '<b>시범 운영</b> ' + (cfg.model ? a + (cfg.asrOk ? '받아쓴 글과 직접 쓴 질문은' : '넣은 파일과 직접 쓴 질문은') + ' Gemini로 보내 실제로 답합니다. 지난 차트와 예약은 예시 자료입니다.' : a + (cfg.asrOk ? '차트 초안과 진료과 분류는 설정에서 Gemini 키를 넣어야 합니다.' : '지금은 예시 자료로 답합니다. 설정에서 Gemini 키를 넣으면 넣은 파일을 실제로 읽습니다.')) + ' 대화 기록은 이 기기의 브라우저에만 남고, 넣은 파일은 남기지 않습니다.'; }
 $('me').onclick = e => { e.stopPropagation(); const m = $('menu'); m.hidden = !m.hidden; $('me').setAttribute('aria-expanded', String(!m.hidden)); };
 document.addEventListener('click', e => { if (!e.target.closest('#menu')) { $('menu').hidden = true; $('me').setAttribute('aria-expanded', 'false'); } });
 $('newchat').onclick = newChat; // 로고: 영상 대신 투명 배경 그림 24장면을 캔버스에 그림(영상의 흰 바탕이 기기마다 다르게 보여 네모가 생겼음)
