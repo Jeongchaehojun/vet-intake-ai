@@ -210,16 +210,14 @@
     -webkit-backdrop-filter: blur(6px) saturate(190%); backdrop-filter: blur(6px) saturate(190%); border: 1px solid rgba(255,255,255,.9);
     box-shadow: inset 0 2px 3px rgba(255,255,255,.95), inset 0 -7px 12px rgba(79,169,232,.2), 0 12px 26px -12px rgba(17,17,19,.32), 0 2px 5px -2px rgba(17,17,19,.1); }
   .orb::after { content: ''; position: absolute; left: 14%; right: 14%; top: 5%; height: 34%; border-radius: 50%; background: linear-gradient(rgba(255,255,255,.7), rgba(255,255,255,0)); pointer-events: none; }
-  /* 꼬리가 원 밖으로 잘리도록 얼굴과 몸을 가운데에 둠 */
-  .logo { position: absolute; height: calc(var(--s) * 1.42); width: auto; left: calc(var(--s) * -.07); top: calc(var(--s) * -.06); filter: url(#nowhite); pointer-events: none; }
+  /* 얼굴만 크게: 귀 끝의 검은 부분과 꼬리는 원 밖으로 나감 */
+  .logo { position: absolute; height: calc(var(--s) * 1.95); width: auto; left: calc(var(--s) * -.14); top: calc(var(--s) * -.36); filter: url(#nowhite); pointer-events: none; }
   .brand { gap: 4px; }
   .brand { padding-top: 0; }
   /* 인사말 둘째 줄: 유리 글자. 위는 밝고 가운데에 굴절선, 아래는 짙게, 가장자리에 흰 테, 비스듬한 반사 */
-  .hello span { position: relative; width: fit-content; max-width: 100%; text-shadow: none; padding-bottom: .08em;
-    background: linear-gradient(180deg, #F2FAFF 0%, #C9E8FC 22%, #9BD2F7 44%, #5FB3EC 62%, #4FA9E8 74%, #8FCDF6 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
-    filter: drop-shadow(0 -1px 0 rgba(255,255,255,.95)) drop-shadow(0 1.5px 0 rgba(47,134,201,.55)) drop-shadow(0 12px 20px rgba(79,169,232,.34)); }
-  .hello span::after { content: attr(data-t); position: absolute; inset: 0;
-    background: radial-gradient(120% 55% at 30% 8%, rgba(255,255,255,.9), transparent 60%), linear-gradient(114deg, transparent 0 40%, rgba(255,255,255,.6) 47%, transparent 54%); -webkit-background-clip: text; background-clip: text; color: transparent; pointer-events: none; }
+  .hello span { width: fit-content; max-width: 100%; padding-bottom: .08em; text-shadow: none;
+    background: linear-gradient(100deg, #A6D8F9 0%, #6DBBF0 55%, #4FA9E8 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 8px 16px rgba(79,169,232,.28)); }
   @media (min-width: 900px) { .orb { --s: 78px; } .scroll { padding-top: calc(var(--sat) + 150px); } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
@@ -255,7 +253,7 @@
     <div class="scroll" id="scroll">
       <div class="inner" id="pane-chat">
         <div id="home">
-          <h1 class="hello">정호준 수의사님,<span data-t="무엇을 도와드릴까요?">무엇을 도와드릴까요?</span></h1>
+          <h1 class="hello">정호준 수의사님,<span>무엇을 도와드릴까요?</span></h1>
           <section class="card sum">
             <h3>오늘 문진 요약</h3>
             <div class="sheet"><table>
