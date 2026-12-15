@@ -156,7 +156,7 @@
   .mrow b { font-size: 18px; } .mrow span { grid-column: 1; font-size: 16px; color: var(--sub); }
   .mrow em { grid-row: 1 / span 2; grid-column: 2; font-style: normal; font-size: 15px; font-weight: 700; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
   .mrow em.on { background: var(--ink); color: #fff; } .mrow em.dev { border: 1.5px dashed var(--dash); color: var(--sub); } .mrow em.demo { background: #fff; color: var(--sub); }
-  .mrow em.off { background: #fff; color: var(--mut); }
+  .mrow em.off, .mrow em.down, .mrow em.demo2 { background: #fff; color: var(--mut); }
 
   @media (min-width: 900px) { .shade { display: none; } .scroll { padding-left: 32px; padding-right: 32px; } }
   @media (max-width: 899px) {
@@ -298,6 +298,12 @@
   <label for="model">쓸 모델</label>
   <select id="model" disabled><option value="">연결 확인 뒤 고를 수 있습니다</option></select>
   <p class="stat" id="keystat" role="status">키가 없습니다. 지금은 예시 자료로만 답합니다.</p>
+  <h3>이 컴퓨터의 받아쓰기(Whisper)</h3>
+  <p>받아쓰기 서버가 켜져 있으면 음성 파일은 이 컴퓨터 안에서 글로 바뀌고, Gemini에는 받아쓴 글만 갑니다. 음성 자체는 밖으로 나가지 않습니다.</p>
+  <label for="asrurl">받아쓰기 서버 주소</label>
+  <input id="asrurl" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8841">
+  <div class="rowb"><button class="btn dark press" type="button" id="asrsave">연결 확인</button><button class="btn press" type="button" id="asroff">쓰지 않기</button></div>
+  <p class="stat" id="asrstat" role="status">확인하지 않았습니다.</p>
   <h3 id="models-h">탑재 모델</h3>
   <p>지금 이 화면에서 실제로 돌아가는 것과 개발 중인 것입니다.</p>
   <div id="mlist"></div>
@@ -410,7 +416,7 @@ const ANSWERS = {
     rows: [['8. 12.', '물 마신 뒤 기침'], ['10. 6.', '거위 소리 같은 기침'], ['11. 20.', '기침 횟수가 늘었다고 말함']], src: '차트 3건', pick: ['기침으로 세 번 넘게 온 노령견 있나'] },
 };
 const NONE = { say: '이 질문에 답할 자료를 찾지 못했습니다. 꾸며서 답하지 않겠습니다. 설정에서 Gemini 키를 넣으면 직접 쓴 질문과 넣은 파일에 답합니다. 예시는 탐색하기에서 고를 수 있습니다.', pick: ['설정 열기', '탐색하기 열기'] };
-const NEEDKEY = { say: '넣은 파일을 읽으려면 범용 모델 연결이 필요합니다. 설정에서 Gemini 키를 넣어 주세요.', pick: ['설정 열기'] };
+const NEEDKEY = { say: '넣은 파일을 읽으려면 설정에서 Gemini 키를 넣어 주세요. 음성 파일은 이 컴퓨터의 받아쓰기 서버가 켜져 있으면 키 없이도 받아씁니다.', pick: ['설정 열기'] };
 const norm = t => t.replace(/\s+/g, '');
 function findExample(q) {
   if (ANSWERS[q]) return ANSWERS[q];
@@ -450,22 +456,32 @@ async function ask(q, files = []) {
   const w = el('p', 'wait', '자료를 읽는 중입니다'); th.appendChild(w); toEnd();
   const ex = files.length ? null : findExample(q); let card;
   if (ex) { await new Promise(r => setTimeout(r, 700)); card = answer(ex); }
-  else if (!cfg.key || !cfg.model) card = answer(files.length ? NEEDKEY : NONE);
-  else { try { card = realCard(await askGemini(q || '넣은 파일을 문진 기록으로 정리해 주세요.', files), files.length); } catch (e) { card = answer({ say: 'Gemini에서 답을 받지 못했습니다. ' + esc(e.message || String(e)), pick: ['설정 열기'] }); } }
+  else {
+    const hasGem = !!(cfg.key && cfg.model), aud = cfg.asrOk ? files.filter(f => f.type.startsWith('audio/')) : [], rest = files.filter(f => !aud.includes(f));
+    let tr = null, trErr = '';
+    if (aud.length) { try { tr = await localASR(aud); } catch (e) { trErr = e.message || String(e); } }
+    const meta = { nfiles: files.length, asr: tr, gem: false };
+    try {
+      if (tr && !hasGem) card = realCard({ say: '이 컴퓨터의 Whisper로 받아썼습니다. 차트 초안과 진료과 분류는 설정에서 Gemini 키를 넣으면 이어서 합니다.', transcript: tr.text, picks: ['설정 열기'] }, meta, true);
+      else if (!hasGem) card = answer(trErr ? { say: '이 컴퓨터에서 받아쓰지 못했습니다. ' + esc(trErr), pick: ['설정 열기'] } : files.length ? NEEDKEY : NONE);
+      else if (tr) { const r = await askGemini((q || '받아쓴 문진을 차트 초안으로 정리해 주세요.') + '\n\n[이 컴퓨터에서 받아쓴 글. 화자 표시가 없으니 문맥으로 수의사와 보호자를 구분하십시오. transcript는 비워 두십시오.]\n' + tr.text, rest, q); r.transcript = tr.text; meta.gem = true; card = realCard(r, meta); }
+      else { const r = await askGemini(q || '넣은 파일을 문진 기록으로 정리해 주세요.', files); meta.gem = true; meta.note = trErr ? '이 컴퓨터에서 받아쓰지 못해 음성을 Gemini로 보냈습니다.' : ''; card = realCard(r, meta); }
+    } catch (e) { card = tr ? realCard({ say: '받아쓰기는 끝났지만 Gemini에서 답을 받지 못했습니다. ' + (e.message || e), transcript: tr.text, picks: ['설정 열기'] }, meta, true) : answer({ say: 'Gemini에서 답을 받지 못했습니다. ' + esc(e.message || String(e)), pick: ['설정 열기'] }); }
+  }
   w.remove(); th.appendChild(card); toEnd();
 }
 function pickBtn(t) { const b = el('button', 'press'); b.type = 'button'; const sp = el('span'); sp.textContent = t; b.appendChild(sp); b.insertAdjacentHTML('beforeend', chev); b.onclick = () => t === '탐색하기 열기' ? showTab('explore') : t === '설정 열기' ? openSettings() : ask(t); return b; }
 // 모델이 준 글은 모두 글자로만 넣는다(꼬리표로 해석하지 않음)
-function realCard(r, nfiles) {
+function realCard(r, meta, openTr) {
   const c = el('section', 'card ans'); const p = el('p'); p.textContent = r.say || '답이 비어 있습니다.'; c.appendChild(p);
   const rows = (r.rows || []).filter(x => x && x.label);
   if (r.department) rows.push({ label: '진료과', value: r.department + (r.reason ? ' (' + r.reason + ')' : '') });
   if (rows.length) { if (r.title) { const h = el('h3'); h.textContent = r.title; c.appendChild(h); }
     const tb = document.createElement('table'); rows.forEach(x => { const tr = tb.insertRow(), th = document.createElement('th'); th.textContent = x.label; tr.appendChild(th); tr.insertCell().textContent = x.value || ''; });
     const sh = el('div', 'sheet'); sh.appendChild(tb); c.appendChild(sh); }
-  if (r.transcript) { const d = el('details', 'tr'); d.appendChild(el('summary', '', '받아쓴 글 보기')); const t = el('p'); t.textContent = r.transcript; d.appendChild(t); c.appendChild(d); }
+  if (r.transcript) { const d = el('details', 'tr'); d.open = !!openTr; d.appendChild(el('summary', '', '받아쓴 글 보기')); const t = el('p'); t.textContent = r.transcript; d.appendChild(t); c.appendChild(d); }
   const now = new Date(), two = n => String(n).padStart(2, '0');
-  const src = el('p', 'src'); src.textContent = `출처: ${nfiles ? '넣은 파일 ' + nfiles + '개, ' : ''}Gemini(${cfg.model}) 응답, ${now.getFullYear()}. ${now.getMonth() + 1}. ${now.getDate()}. ${two(now.getHours())}:${two(now.getMinutes())} 기준. 병원 기록과 대조하지 않은 초안입니다.`; c.appendChild(src);
+  const src = el('p', 'src'); src.textContent = '출처: ' + [meta.nfiles ? '넣은 파일 ' + meta.nfiles + '개' : '', meta.asr ? `받아쓰기 ${meta.asr.model}(이 컴퓨터, ${meta.asr.audio_sec}초 음성을 ${meta.asr.took_sec}초에)` : '', meta.gem ? `정리 Gemini(${cfg.model})` : '', `${now.getFullYear()}. ${now.getMonth() + 1}. ${now.getDate()}. ${two(now.getHours())}:${two(now.getMinutes())} 기준`].filter(Boolean).join(', ') + '. ' + (meta.note ? meta.note + ' ' : '') + (meta.gem ? '병원 기록과 대조하지 않은 초안입니다.' : '받아쓴 글은 틀린 곳이 있을 수 있습니다.'); c.appendChild(src);
   const pk = el('div', 'pick'); (r.picks || []).slice(0, 3).forEach(t => pk.appendChild(pickBtn(String(t)))); c.appendChild(pk);
   return c;
 }
@@ -505,7 +521,7 @@ function newChat() { $('thread').innerHTML = ''; $('home').hidden = false; $('me
 document.querySelectorAll('#drawer .ch').forEach(b => b.onclick = () => { document.querySelectorAll('#drawer .ch').forEach(x => x.removeAttribute('aria-current')); b.setAttribute('aria-current', 'true'); document.body.classList.remove('open'); setTag(b.dataset.tag); showTab('explore'); });
 $('newchat2').onclick = () => { document.body.classList.remove('open'); newChat(); };
 $('drawerset').onclick = () => { document.body.classList.remove('open'); openSettings(); };
-function drawNote() { $('note').innerHTML = cfg.model ? '<b>시범 운영</b> 넣은 파일과 직접 쓴 질문은 Gemini로 보내 실제로 답합니다. 지난 차트와 예약은 예시 자료입니다. 대화는 저장하지 않습니다.' : '<b>시범 운영</b> 지금은 예시 자료로 답합니다. 설정에서 Gemini 키를 넣으면 넣은 파일을 실제로 읽습니다. 대화는 저장하지 않습니다.'; }
+function drawNote() { const a = cfg.asrOk ? '음성 파일은 이 컴퓨터에서 받아씁니다. ' : ''; $('note').innerHTML = '<b>시범 운영</b> ' + (cfg.model ? a + (cfg.asrOk ? '받아쓴 글과 직접 쓴 질문은' : '넣은 파일과 직접 쓴 질문은') + ' Gemini로 보내 실제로 답합니다. 지난 차트와 예약은 예시 자료입니다.' : a + (cfg.asrOk ? '차트 초안과 진료과 분류는 설정에서 Gemini 키를 넣어야 합니다.' : '지금은 예시 자료로 답합니다. 설정에서 Gemini 키를 넣으면 넣은 파일을 실제로 읽습니다.')) + ' 대화는 저장하지 않습니다.'; }
 $('me').onclick = e => { e.stopPropagation(); const m = $('menu'); m.hidden = !m.hidden; $('me').setAttribute('aria-expanded', String(!m.hidden)); };
 document.addEventListener('click', e => { if (!e.target.closest('#menu')) { $('menu').hidden = true; $('me').setAttribute('aria-expanded', 'false'); } });
 $('newchat').onclick = newChat;
@@ -527,7 +543,8 @@ function drawTray() {
 }
 function addFiles(list) {
   const ok = [...list].filter(f => /^(image|video|audio)\//.test(f.type)); let msg = ok.length < list.length ? '사진, 영상, 음성 파일만 넣을 수 있습니다.' : '';
-  for (const f of ok) { if (pending.reduce((a, x) => a + x.size, 0) + f.size > MAX_BYTES) { msg = '한 번에 14MB까지 넣을 수 있습니다. 더 긴 녹음과 영상은 개발 중입니다.'; break; } pending.push(f); }
+  const out = f => !(cfg.asrOk && f.type.startsWith('audio/'));
+  for (const f of ok) { if (out(f) && pending.filter(out).reduce((a, x) => a + x.size, 0) + f.size > MAX_BYTES) { msg = '한 번에 14MB까지 넣을 수 있습니다. 더 긴 녹음과 영상은 개발 중입니다.'; break; } pending.push(f); }
   drawTray(); if (msg) toast(msg);
 }
 function toast(m) { let t = $('toast'); if (!t) { t = el('div'); t.id = 'toast'; t.setAttribute('role', 'status'); t.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--sat) + 84px);z-index:70;max-width:min(92vw,520px);background:#111113;color:#fff;padding:14px 18px;border-radius:16px;font-size:17px;font-weight:600'; document.body.appendChild(t); } t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200); }
@@ -540,7 +557,7 @@ mainEl.addEventListener('drop', e => { e.preventDefault(); mainEl.classList.remo
 
 // ----- 설정과 Gemini 연결 -----
 const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
-const cfg = { key: store.get('gemini-key'), model: store.get('gemini-model') };
+const cfg = { key: store.get('gemini-key'), model: store.get('gemini-model'), asr: store.get('asr-url') || 'http://127.0.0.1:8841', asrOk: false, asrModel: '', asrOff: store.get('asr-off') === '1' };
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
 const DEPTS = ['내과', '외과', '피부과', '안과', '치과', '응급', '미정'];
 const turns = []; // 실제 대화 기록(글만 남김)
@@ -571,13 +588,34 @@ async function askGemini(q, files) {
   turns.push({ role: 'user', parts: [{ text: (files.length ? `[넣은 파일: ${files.map(f => f.name).join(', ')}] ` : '') + q }] }, { role: 'model', parts: [{ text }] }); if (turns.length > 12) turns.splice(0, turns.length - 12);
   return r;
 }
+// ----- 이 컴퓨터의 받아쓰기 서버 -----
+const asrBase = () => cfg.asr.replace(/\/+$/, '');
+async function checkASR() {
+  cfg.asrOk = false; cfg.asrModel = '';
+  if (!cfg.asrOff) { try { const c = new AbortController(), t = setTimeout(() => c.abort(), 2500); const r = await fetch(asrBase() + '/health', { signal: c.signal }); clearTimeout(t); const j = await r.json(); if (j.ok) { cfg.asrOk = true; cfg.asrModel = j.model || 'Whisper'; } } catch (e) {} }
+  if (!$('set').hidden) drawSet(); else drawNote();
+  return cfg.asrOk;
+}
+const stamp = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+async function localASR(files) {
+  const all = { text: '', audio_sec: 0, took_sec: 0, model: cfg.asrModel };
+  for (const f of files) {
+    let r; try { r = await fetch(asrBase() + '/transcribe', { method: 'POST', headers: { 'Content-Type': f.type }, body: f }); } catch (e) { cfg.asrOk = false; drawNote(); throw new Error('받아쓰기 서버에 닿지 못했습니다.'); }
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || '오류 ' + r.status);
+    all.text += (all.text ? '\n\n' : '') + (files.length > 1 ? `(${f.name})\n` : '') + j.segments.map(s => `[${stamp(s.t0)}] ${s.text}`).join('\n');
+    all.audio_sec = Math.round((all.audio_sec + j.audio_sec) * 10) / 10; all.took_sec = Math.round((all.took_sec + j.took_sec) * 10) / 10; all.model = j.model || all.model;
+  }
+  if (!all.text) throw new Error('받아쓴 말이 없습니다.');
+  return all;
+}
 // 탑재 모델 현황. 상태: on 사용 중, dev 개발 중, demo 예시 화면
 const MODELS = [
-  ['음성 받아쓰기', () => 'Gemini ' + (cfg.model || '(범용 모델)') + ', 음성 파일을 넣으면 동작', () => cfg.model ? 'on' : 'off'],
+  ['음성 받아쓰기(이 컴퓨터)', () => (cfg.asrModel || 'Whisper large-v3-turbo') + '. 음성은 밖으로 나가지 않고 받아쓴 글만 다음 단계로 감', () => cfg.asrOk ? 'on' : 'down'],
+  ['음성 받아쓰기(Gemini)', () => cfg.asrOk ? '받아쓰기 서버가 꺼져 있을 때만 씀' : 'Gemini ' + (cfg.model || '(범용 모델)') + ', 음성 파일을 넣으면 동작', () => cfg.asrOk ? 'demo2' : cfg.model ? 'on' : 'off'],
   ['차트 초안 작성', () => 'Gemini ' + (cfg.model || '(범용 모델)'), () => cfg.model ? 'on' : 'off'],
   ['진료과 분류', () => 'Gemini 지시문 분류(' + DEPTS.join(', ') + ')', () => cfg.model ? 'on' : 'off'],
   ['사진, 영상 읽기', () => 'Gemini ' + (cfg.model || '(범용 모델)') + ', 한 번에 14MB까지', () => cfg.model ? 'on' : 'off'],
-  ['음성 받아쓰기(자체)', () => 'Whisper large-v3-turbo 양자화본(574MB). 맥에서 47초 음성을 3초에 받아씀. 화면 연결 전', () => 'dev'],
+  ['받아쓰기 서버를 병원 안 컴퓨터로', () => '지금은 이 맥에서만 돎. 병원 컴퓨터에 설치하는 방식은 미정', () => 'dev'],
   ['화자 구분(수의사, 보호자)', () => '전용 화자 구분 모델. 지금은 Gemini가 문맥으로 추정', () => 'dev'],
   ['진료과 분류(자체)', () => '문장 임베딩과 가벼운 분류기. 수의사가 고친 분류를 정답으로 모으는 단계', () => 'dev'],
   ['수의학 용어 교정', () => '받아쓰기 전에 용어 목록을 알려 주는 방식. 시험에서 오류 2.6%가 0%로 줄어듦(합성 음성)', () => 'dev'],
@@ -586,8 +624,8 @@ const MODELS = [
   ['지난 차트, 예약 기록 찾기', () => '병원 기록 연결 전. 지금 답은 예시 자료', () => 'demo'],
   ['말로 묻고 답 듣기', () => '음성 모드 화면만 있음. 실제 인식 연결 전', () => 'demo'],
 ];
-const LABEL = { on: '사용 중', off: '키 필요', dev: '개발 중', demo: '예시 화면' };
-function drawSet() { drawNote();
+const LABEL = { on: '사용 중', off: '키 필요', down: '서버 꺼짐', demo2: '대기', dev: '개발 중', demo: '예시 화면' };
+function drawSet() { drawNote(); $('asrstat').textContent = cfg.asrOff ? '쓰지 않도록 꺼 두었습니다. 음성 파일은 Gemini로 갑니다.' : cfg.asrOk ? `연결됨. ${cfg.asrModel}로 이 컴퓨터에서 받아씁니다.` : '받아쓰기 서버에 닿지 않습니다. 이 컴퓨터에서 서버가 켜져 있는지 확인해 주세요.';
   $('mlist').innerHTML = ''; MODELS.forEach(([n, d, st]) => { const r = el('div', 'mrow'); r.appendChild(el('b', '', n)); const sp = el('span'); sp.textContent = d(); r.appendChild(sp); r.appendChild(el('em', st(), LABEL[st()])); $('mlist').appendChild(r); });
   $('keystat').textContent = !cfg.key ? '키가 없습니다. 지금은 예시 자료로만 답합니다.' : cfg.model ? `연결됨. ${cfg.model} 모델로 답합니다.` : '키가 저장되어 있습니다. 연결 확인을 눌러 주세요.';
 }
@@ -597,14 +635,16 @@ async function connect() {
   try { const names = await listModels(); if (!names.length) throw new Error('쓸 수 있는 모델이 없습니다.'); fillModels(names); } catch (e) { cfg.model = ''; store.set('gemini-model', ''); drawSet(); $('keystat').textContent = '연결하지 못했습니다. ' + (e.message || e); return; }
   drawSet();
 }
-function openSettings(toModels) { $('menu').hidden = true; $('set').hidden = false; $('key').value = cfg.key; drawSet(); if (cfg.key && $('model').disabled) connect(); if (toModels === true) $('models-h').scrollIntoView(); else $('set').scrollTop = 0; }
+function openSettings(toModels) { $('menu').hidden = true; $('set').hidden = false; $('key').value = cfg.key; $('asrurl').value = cfg.asr; checkASR(); drawSet(); if (cfg.key && $('model').disabled) connect(); if (toModels === true) $('models-h').scrollIntoView(); else $('set').scrollTop = 0; }
 $('openset').onclick = () => openSettings(); $('openmodels').onclick = () => openSettings(true);
 $('setclose').onclick = () => $('set').hidden = true;
 $('keysave').onclick = () => { cfg.key = $('key').value.trim(); store.set('gemini-key', cfg.key); if (!cfg.key) { cfg.model = ''; store.set('gemini-model', ''); fillModels([]); $('model').innerHTML = '<option value="">연결 확인 뒤 고를 수 있습니다</option>'; drawSet(); return; } connect(); };
 $('keydel').onclick = () => { $('key').value = ''; $('keysave').onclick(); turns.length = 0; };
+$('asrsave').onclick = async () => { cfg.asr = $('asrurl').value.trim() || 'http://127.0.0.1:8841'; store.set('asr-url', cfg.asr); cfg.asrOff = false; store.set('asr-off', ''); $('asrstat').textContent = '연결을 확인하는 중입니다'; await checkASR(); };
+$('asroff').onclick = () => { cfg.asrOff = true; store.set('asr-off', '1'); checkASR(); };
 $('model').onchange = e => { cfg.model = e.target.value; store.set('gemini-model', cfg.model); drawSet(); };
 
-drawNote();
+drawNote(); checkASR();
 
 // 음성 모드(시안: 실제 인식 대신 예시 문장을 보여 줌)
 let vt = [];
